@@ -1269,6 +1269,7 @@
       <div class="topbar-actions">
         <button class="btn-primary" id="btn-connect-folder">📁 Chọn Thư Mục Văn Bản</button>
         <button id="btn-rescan-folder">🔄 Quét lại thư mục lưu</button>
+        <button id="btn-clean-missing" style="display:none; background:#fef2f2; color:#b91c1c; border-color:#fecaca;" title="Xóa các thẻ báo đỏ 'Không thấy file gốc trên máy' để đồng bộ số lượng thật">🧹 Dọn mục mất gốc (<span id="clean-missing-count">0</span>)</button>
         <button id="btn-reset-app-safe" title="Làm sạch danh sách trên app về 0 (không xóa file trên máy)">🧹 Đặt lại về 0</button>
         <button id="btn-pin-setup">🔐 Đặt mã PIN</button>
         <button id="btn-lock-now" style="display:none;">🔒 Khóa ngay</button>
@@ -2444,6 +2445,13 @@
       }
 
       await rescanFolder(true);
+      // Tự dọn thẻ .doc mất gốc nếu đã có bản .docx cùng tên trong cùng thư mục
+      state.docs = state.docs.filter(d => {
+        if (!d.missingOriginal || d.ext !== 'doc') return true;
+        const base = d.name.replace(/\.doc$/i, '').toLowerCase();
+        const dirKey = getDocPathParts(d).join('/').toLowerCase();
+        return !state.docs.some(x => !x.missingOriginal && x.ext === 'docx' && x.name.replace(/\.docx$/i, '').toLowerCase() === base && getDocPathParts(x).join('/').toLowerCase() === dirKey);
+      });
       await saveIndexToDisk();
       await window.ElectronBridge.watchFolder(state.nativeRootPath);
       showToast(loadedFromDisk ? `Đã kết nối & tải mục lục từ "${picked.name}"` : `Đã kết nối thư mục "${picked.name}" (đang quét ${state.nativeFolders.length} thư mục)`);
@@ -2496,6 +2504,13 @@
       }
 
       await rescanFolder(true);
+      // Tự dọn thẻ .doc mất gốc nếu đã có bản .docx cùng tên trong cùng thư mục
+      state.docs = state.docs.filter(d => {
+        if (!d.missingOriginal || d.ext !== 'doc') return true;
+        const base = d.name.replace(/\.doc$/i, '').toLowerCase();
+        const dirKey = getDocPathParts(d).join('/').toLowerCase();
+        return !state.docs.some(x => !x.missingOriginal && x.ext === 'docx' && x.name.replace(/\.docx$/i, '').toLowerCase() === base && getDocPathParts(x).join('/').toLowerCase() === dirKey);
+      });
       await saveIndexToDisk();
       showToast(loadedFromDisk ? `Đã kết nối & tải mục lục từ "${handle.name}"` : `Đã tạo mục lục tại thư mục "${handle.name}"`);
     } catch (err) {
@@ -2621,6 +2636,13 @@
         });
         addedNames.push(item.name);
       }
+      // Tự dọn thẻ .doc mất gốc nếu đã có bản .docx cùng tên trong cùng thư mục
+      state.docs = state.docs.filter(d => {
+        if (!d.missingOriginal || d.ext !== 'doc') return true;
+        const base = d.name.replace(/\.doc$/i, '').toLowerCase();
+        const dirKey = getDocPathParts(d).join('/').toLowerCase();
+        return !state.docs.some(x => !x.missingOriginal && x.ext === 'docx' && x.name.replace(/\.docx$/i, '').toLowerCase() === base && getDocPathParts(x).join('/').toLowerCase() === dirKey);
+      });
       await saveIndexToDisk();
       renderAll();
       if (!silent) {
@@ -2819,7 +2841,14 @@
         const [moved] = state.categories.splice(fromIdx, 1);
         toIdx = state.categories.findIndex(c => c.id === cat.id);
         state.categories.splice(insertAfter ? toIdx + 1 : toIdx, 0, moved);
-        await saveIndexToDisk();
+        // Tự dọn thẻ .doc mất gốc nếu đã có bản .docx cùng tên trong cùng thư mục
+      state.docs = state.docs.filter(d => {
+        if (!d.missingOriginal || d.ext !== 'doc') return true;
+        const base = d.name.replace(/\.doc$/i, '').toLowerCase();
+        const dirKey = getDocPathParts(d).join('/').toLowerCase();
+        return !state.docs.some(x => !x.missingOriginal && x.ext === 'docx' && x.name.replace(/\.docx$/i, '').toLowerCase() === base && getDocPathParts(x).join('/').toLowerCase() === dirKey);
+      });
+      await saveIndexToDisk();
         renderSidebar();
         renderMobileOrderList();
         showToast('Đã cập nhật thứ tự danh mục');
@@ -3075,7 +3104,14 @@
       okBtn.onclick = async () => {
         state.categories = state.categories.filter(c => c.id !== catId);
         if (state.currentFilter.category === cat.name) selectView({ type: 'all' });
-        await saveIndexToDisk();
+        // Tự dọn thẻ .doc mất gốc nếu đã có bản .docx cùng tên trong cùng thư mục
+      state.docs = state.docs.filter(d => {
+        if (!d.missingOriginal || d.ext !== 'doc') return true;
+        const base = d.name.replace(/\.doc$/i, '').toLowerCase();
+        const dirKey = getDocPathParts(d).join('/').toLowerCase();
+        return !state.docs.some(x => !x.missingOriginal && x.ext === 'docx' && x.name.replace(/\.docx$/i, '').toLowerCase() === base && getDocPathParts(x).join('/').toLowerCase() === dirKey);
+      });
+      await saveIndexToDisk();
         closeModal('delete-cat-modal');
         renderAll();
         showToast(`Đã xóa danh mục "${cat.name}".`);
@@ -3110,7 +3146,14 @@
         }
         state.categories = state.categories.filter(c => c.id !== catId);
         if (state.currentFilter.category === cat.name) selectView({ type: 'all' });
-        await saveIndexToDisk();
+        // Tự dọn thẻ .doc mất gốc nếu đã có bản .docx cùng tên trong cùng thư mục
+      state.docs = state.docs.filter(d => {
+        if (!d.missingOriginal || d.ext !== 'doc') return true;
+        const base = d.name.replace(/\.doc$/i, '').toLowerCase();
+        const dirKey = getDocPathParts(d).join('/').toLowerCase();
+        return !state.docs.some(x => !x.missingOriginal && x.ext === 'docx' && x.name.replace(/\.docx$/i, '').toLowerCase() === base && getDocPathParts(x).join('/').toLowerCase() === dirKey);
+      });
+      await saveIndexToDisk();
         closeModal('delete-cat-modal');
         renderAll();
         showToast(`Đã chuyển ${affectedDocs.length} văn bản sang "${targetCat}" và xóa mục "${cat.name}".`);
@@ -3127,7 +3170,14 @@
         state.docs = state.docs.filter(d => d.category !== cat.name);
         state.categories = state.categories.filter(c => c.id !== catId);
         if (state.currentFilter.category === cat.name) selectView({ type: 'all' });
-        await saveIndexToDisk();
+        // Tự dọn thẻ .doc mất gốc nếu đã có bản .docx cùng tên trong cùng thư mục
+      state.docs = state.docs.filter(d => {
+        if (!d.missingOriginal || d.ext !== 'doc') return true;
+        const base = d.name.replace(/\.doc$/i, '').toLowerCase();
+        const dirKey = getDocPathParts(d).join('/').toLowerCase();
+        return !state.docs.some(x => !x.missingOriginal && x.ext === 'docx' && x.name.replace(/\.docx$/i, '').toLowerCase() === base && getDocPathParts(x).join('/').toLowerCase() === dirKey);
+      });
+      await saveIndexToDisk();
         closeModal('delete-cat-modal');
         renderAll();
         showToast(`Đã xóa danh mục "${cat.name}" cùng ${affectedDocs.length} văn bản.`);
@@ -3782,6 +3832,13 @@
       state.sessionFiles.delete(doc.id);
       IDBStore.del('files', doc.id);
       state.docs = state.docs.filter(d => d.id !== id);
+      // Tự dọn thẻ .doc mất gốc nếu đã có bản .docx cùng tên trong cùng thư mục
+      state.docs = state.docs.filter(d => {
+        if (!d.missingOriginal || d.ext !== 'doc') return true;
+        const base = d.name.replace(/\.doc$/i, '').toLowerCase();
+        const dirKey = getDocPathParts(d).join('/').toLowerCase();
+        return !state.docs.some(x => !x.missingOriginal && x.ext === 'docx' && x.name.replace(/\.docx$/i, '').toLowerCase() === base && getDocPathParts(x).join('/').toLowerCase() === dirKey);
+      });
       await saveIndexToDisk();
       closeModal('confirm-danger-modal');
       renderAll();
@@ -3796,6 +3853,13 @@
       state.sessionFiles.delete(doc.id);
       IDBStore.del('files', doc.id);
       state.docs = state.docs.filter(d => d.id !== id);
+      // Tự dọn thẻ .doc mất gốc nếu đã có bản .docx cùng tên trong cùng thư mục
+      state.docs = state.docs.filter(d => {
+        if (!d.missingOriginal || d.ext !== 'doc') return true;
+        const base = d.name.replace(/\.doc$/i, '').toLowerCase();
+        const dirKey = getDocPathParts(d).join('/').toLowerCase();
+        return !state.docs.some(x => !x.missingOriginal && x.ext === 'docx' && x.name.replace(/\.docx$/i, '').toLowerCase() === base && getDocPathParts(x).join('/').toLowerCase() === dirKey);
+      });
       await saveIndexToDisk();
       closeModal('confirm-danger-modal');
       renderAll();
@@ -4486,7 +4550,14 @@
           const doc = state.docs.find(d => d.id === $('dl-doc-select').value);
           if (doc) {
             doc.deadline = $('dl-date-input').value;
-            await saveIndexToDisk();
+            // Tự dọn thẻ .doc mất gốc nếu đã có bản .docx cùng tên trong cùng thư mục
+      state.docs = state.docs.filter(d => {
+        if (!d.missingOriginal || d.ext !== 'doc') return true;
+        const base = d.name.replace(/\.doc$/i, '').toLowerCase();
+        const dirKey = getDocPathParts(d).join('/').toLowerCase();
+        return !state.docs.some(x => !x.missingOriginal && x.ext === 'docx' && x.name.replace(/\.docx$/i, '').toLowerCase() === base && getDocPathParts(x).join('/').toLowerCase() === dirKey);
+      });
+      await saveIndexToDisk();
             renderAll();
             openExtraTool('deadline');
           }
@@ -4530,7 +4601,14 @@
           org: $('reg-org').value.trim(),
           desc: $('reg-desc').value.trim()
         });
-        await saveIndexToDisk();
+        // Tự dọn thẻ .doc mất gốc nếu đã có bản .docx cùng tên trong cùng thư mục
+      state.docs = state.docs.filter(d => {
+        if (!d.missingOriginal || d.ext !== 'doc') return true;
+        const base = d.name.replace(/\.doc$/i, '').toLowerCase();
+        const dirKey = getDocPathParts(d).join('/').toLowerCase();
+        return !state.docs.some(x => !x.missingOriginal && x.ext === 'docx' && x.name.replace(/\.docx$/i, '').toLowerCase() === base && getDocPathParts(x).join('/').toLowerCase() === dirKey);
+      });
+      await saveIndexToDisk();
         openExtraTool('register');
       };
     } else if (toolKey === 'summary') {
@@ -4617,7 +4695,14 @@
         const content = $('tp-content').value.trim();
         if (!content) return;
         state.trainingPlan.push({ day: $('tp-day').value, content, docName: $('tp-doc').value });
-        await saveIndexToDisk();
+        // Tự dọn thẻ .doc mất gốc nếu đã có bản .docx cùng tên trong cùng thư mục
+      state.docs = state.docs.filter(d => {
+        if (!d.missingOriginal || d.ext !== 'doc') return true;
+        const base = d.name.replace(/\.doc$/i, '').toLowerCase();
+        const dirKey = getDocPathParts(d).join('/').toLowerCase();
+        return !state.docs.some(x => !x.missingOriginal && x.ext === 'docx' && x.name.replace(/\.docx$/i, '').toLowerCase() === base && getDocPathParts(x).join('/').toLowerCase() === dirKey);
+      });
+      await saveIndexToDisk();
         openExtraTool('training');
       };
     } else if (toolKey === 'nd30_create') {
@@ -4681,7 +4766,7 @@
           if (/^(P|DIV|H[1-6]|LI|BLOCKQUOTE)$/.test(tag)) {
             let txt = '';
             node.childNodes.forEach(ch => { txt += walk(ch); });
-            txt = txt.replace(/\u00a0/g, ' ').trim();
+            txt = txt.replace(/\u00a0/g, ' ').replace(/\s*\n+\s*/g, ' ').trim();
             if (txt) {
               if (/^H[1-6]$/.test(tag) && !txt.startsWith('#')) txt = '### ' + txt;
               if (tag === 'LI' && !/^[-*•\d]/.test(txt)) txt = '- ' + txt;
@@ -4750,7 +4835,14 @@
         return !parts.includes('_backup_doc') && !fp.includes('\\_backup_doc\\') && !fp.includes('/_backup_doc/');
       });
       if (state.docs.length !== beforeLen) {
-        await saveIndexToDisk();
+        // Tự dọn thẻ .doc mất gốc nếu đã có bản .docx cùng tên trong cùng thư mục
+      state.docs = state.docs.filter(d => {
+        if (!d.missingOriginal || d.ext !== 'doc') return true;
+        const base = d.name.replace(/\.doc$/i, '').toLowerCase();
+        const dirKey = getDocPathParts(d).join('/').toLowerCase();
+        return !state.docs.some(x => !x.missingOriginal && x.ext === 'docx' && x.name.replace(/\.docx$/i, '').toLowerCase() === base && getDocPathParts(x).join('/').toLowerCase() === dirKey);
+      });
+      await saveIndexToDisk();
         renderAll();
       }
       const oldDocs = state.docs.filter(d => d.ext === 'doc' && !d.missingOriginal);
@@ -4810,7 +4902,14 @@
             errs.push(r.error);
           }
         }
-        await saveIndexToDisk();
+        // Tự dọn thẻ .doc mất gốc nếu đã có bản .docx cùng tên trong cùng thư mục
+      state.docs = state.docs.filter(d => {
+        if (!d.missingOriginal || d.ext !== 'doc') return true;
+        const base = d.name.replace(/\.doc$/i, '').toLowerCase();
+        const dirKey = getDocPathParts(d).join('/').toLowerCase();
+        return !state.docs.some(x => !x.missingOriginal && x.ext === 'docx' && x.name.replace(/\.docx$/i, '').toLowerCase() === base && getDocPathParts(x).join('/').toLowerCase() === dirKey);
+      });
+      await saveIndexToDisk();
         renderAll();
         if (okCnt > 0 && errs.length === 0) {
           showToast(`✔ Đã chuyển xong ${okCnt}/${ids.length} file sang .docx!`);
@@ -4989,7 +5088,24 @@
     try { renderSidebar(); } catch (e) {}
     try { renderDashboard(); } catch (e) {}
     try { renderDocList(); } catch (e) {}
+    try {
+      const mc = state.docs.filter(d => d.missingOriginal).length;
+      const cmBtn = $('btn-clean-missing');
+      if (cmBtn) {
+        cmBtn.style.display = mc > 0 ? '' : 'none';
+        $('clean-missing-count').textContent = mc;
+      }
+    } catch (e) {}
   }
+
+  $('btn-clean-missing')?.addEventListener('click', async () => {
+    const mc = state.docs.filter(d => d.missingOriginal).length;
+    if (mc === 0) return;
+    state.docs = state.docs.filter(d => !d.missingOriginal);
+    await saveIndexToDisk();
+    renderAll();
+    showToast(`Đã dọn sạch ${mc} mục mất file gốc — số lượng đã đồng bộ chuẩn!`);
+  });
 
   renderAll();
 

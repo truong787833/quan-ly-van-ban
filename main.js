@@ -761,6 +761,7 @@ function parseAiTextToNd30(rawText, userKind, userTitle, userNum) {
     .replace(/(BÁO CÁO(?:\s+CHUYÊN ĐỀ|\s+TỔNG KẾT|\s+KẾT QUẢ)?|KẾ HOẠCH|TỜ TRÌNH|QUYẾT ĐỊNH|THÔNG BÁO|CÔNG VĂN)(?=\s|[A-ZĐÀÁẢÃẠ]|$)/g, '\n$1\n')
     .replace(/(Nơi nhận:)/g, '\n$1\n')
     .replace(/(THỦ TRƯỞNG ĐƠN VỊ|\(Ký tên, đóng dấu\)|\[Họ và tên\])/g, '\n$1\n')
+    .replace(/(\*\*)(Chủ đề:)/gi, '$1\n$2')
     .replace(/(\s+)((?:I|II|III|IV|V|VI|VII|VIII|IX|X)+\.\s+)/g, '\n$2')
     .replace(/(\s+)(\d+\.\s+[A-ZĐÀÁẢÃẠ])/g, '\n$2');
 
@@ -773,6 +774,7 @@ function parseAiTextToNd30(rawText, userKind, userTitle, userNum) {
   for (let i = 0; i < rawLines.length; i++) {
     let ln = rawLines[i];
     if (/^[-*_]{3,}$/.test(ln)) continue;
+    if (/^#{1,6}$/.test(ln)) continue;
     if (/^\[?TÊN CƠ QUAN/i.test(ln)) continue;
     if (/^[-•\s]*(?:S|s)?ố:\s*/.test(ln) && i < 8) {
       const mNum = ln.match(/ố:\s*(.+)$/i);
@@ -788,14 +790,17 @@ function parseAiTextToNd30(rawText, userKind, userTitle, userNum) {
   // 3. Tách tên loại văn bản + trích yếu ở đầu nếu AI có sẵn
   const subtitleLines = [];
   let bodyStartIdx = 0;
-  if (cleanedLines.length > 0 && /^(BÁO CÁO(?:\s+CHUYÊN ĐỀ|\s+TỔNG KẾT|\s+KẾT QUẢ)?|KẾ HOẠCH|TỜ TRÌNH|QUYẾT ĐỊNH|THÔNG BÁO|CÔNG VĂN)$/i.test(cleanedLines[0])) {
-    detectedKind = cleanedLines[0].toUpperCase();
-    bodyStartIdx = 1;
-    while (bodyStartIdx < cleanedLines.length && bodyStartIdx <= 3) {
-      const cand = cleanedLines[bodyStartIdx];
-      if (/^(I|II|III|IV|V|Kính gửi|1\.|#{1,6}\s)/.test(cand) || cand.length > 160) break;
-      subtitleLines.push(cand.replace(/^#+\s*/, ''));
-      bodyStartIdx++;
+  if (cleanedLines.length > 0) {
+    const firstPlain = cleanedLines[0].replace(/^#{1,6}\s*/, '').replace(/\*\*/g, '').trim();
+    if (/^(BÁO CÁO(?:\s+CHUYÊN ĐỀ|\s+TỔNG KẾT|\s+KẾT QUẢ)?|KẾ HOẠCH|TỜ TRÌNH|QUYẾT ĐỊNH|THÔNG BÁO|CÔNG VĂN)$/i.test(firstPlain)) {
+      detectedKind = firstPlain.toUpperCase();
+      bodyStartIdx = 1;
+      while (bodyStartIdx < cleanedLines.length && bodyStartIdx <= 3) {
+        const candPlain = cleanedLines[bodyStartIdx].replace(/^#{1,6}\s*/, '').replace(/\*\*/g, '').trim();
+        if (/^(I|II|III|IV|V|Kính gửi|1\.)\b/.test(candPlain) || candPlain.length > 160) break;
+        if (candPlain) subtitleLines.push(candPlain);
+        bodyStartIdx++;
+      }
     }
   }
   const isDefaultTitle = !userTitle || userTitle === `${userKind} mới` || userTitle === 'V/v ...';
@@ -1191,13 +1196,15 @@ ipcMain.handle('batch-convert-doc-to-docx', async (_e, items) => {
     }
     $jsonOut = $outList | ConvertTo-Json -Compress
     if ($outList.Count -eq 1) { $jsonOut = '[' + $jsonOut + ']' }
-    [System.IO.File]::WriteAllText($env:QLVB_D2D_OUT, $jsonOut, [System.Text.Encoding]::UTF8)
+    $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+    [System.IO.File]::WriteAllText($env:QLVB_D2D_OUT, $jsonOut, $utf8NoBom)
   `;
 
   try {
     const timeoutMs = Math.max(45000, jobs.length * 8000);
     await runWordPs(ps, { QLVB_D2D_IN: jsonPath, QLVB_D2D_OUT: outJsonPath }, timeoutMs);
-    const psResults = fs.existsSync(outJsonPath) ? JSON.parse(fs.readFileSync(outJsonPath, 'utf8')) : [];
+    const rawOut = fs.existsSync(outJsonPath) ? fs.readFileSync(outJsonPath, 'utf8').replace(/^\uFEFF/, '').trim() : '[]';
+    const psResults = rawOut ? JSON.parse(rawOut) : [];
     const map = new Map(psResults.map(r => [r.id, r]));
 
     for (const j of jobs) {

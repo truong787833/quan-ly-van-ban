@@ -15,6 +15,10 @@
   - `SafeStorage` wrapper + in-memory fallback + Watchdog chống kẹt màn che.
 
 ## 2. Nhật ký câu lệnh & Quyết định của người dùng
+- **Bản v1.2.9 — Nút Dọn mục mất gốc, sửa lỗi BOM JSON 126 file & làm sạch ###/** (30/11/2026)**:
+  - Thêm nút `🧹 Dọn mục mất gốc (X)` trên thanh công cụ (tự hiện khi có thẻ báo đỏ) và tự dọn `.doc` mất gốc khi đã có `.docx` cùng tên trong `rescanFolder`.
+  - Sửa lỗi `Unexpected token ' '` (UTF-8 BOM) khi PowerShell ghi kết quả JSON của `batch-convert-doc-to-docx` (`UTF8Encoding($false)` + strip `\uFEFF`).
+  - Sửa lỗi `###` đứng riêng dòng và `**...**` dính `Chủ đề:` trong `paste` handler & `parseAiTextToNd30`.
 - **Bản v1.2.8 — Sửa lỗi `os is not defined` ở Công cụ #7 & #8 (30/11/2026)**:
   - Thêm `const os = require('os');` ở đầu `main.js` để `os.tmpdir()` hoạt động trong cả `create-nd30-template` (#7) lẫn `batch-convert-doc-to-docx` (#8).
   - Đã chạy test end-to-end tạo thật file `test_v128.docx` (15.653 bytes) từ văn bản Gemini dán vào qua Word COM thành công 100%.
