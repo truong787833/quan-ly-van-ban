@@ -464,27 +464,34 @@
   .quick-list, .cat-tree {
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: 6px;
   }
   .nav-item {
     display: flex;
     align-items: center;
-    gap: 6px;
-    padding: 6px 8px;
-    border-radius: 8px;
+    gap: 7px;
+    padding: 8px 10px;
+    border-radius: 10px;
     cursor: pointer;
     font-weight: 600;
     font-size: 13px;
     color: var(--text-main);
-    border: 1px solid transparent;
+    background: var(--bg-subtle);
+    border: 1px solid rgba(15, 23, 42, 0.06);
     min-width: 0;
-    transition: background-color 0.12s;
+    transition: all 0.15s ease;
   }
-  .nav-item:hover { background: var(--bg-hover); }
+  .nav-item:hover {
+    background: var(--bg-hover);
+    border-color: var(--primary);
+    transform: translateX(2px);
+  }
   .nav-item.active {
     background: var(--bg-active);
     color: var(--text-active);
     border-color: var(--primary);
+    border-left: 3.5px solid var(--primary);
+    box-shadow: 0 2px 8px rgba(37, 99, 235, 0.14);
   }
   .nav-label {
     flex: 1 1 auto;
@@ -495,10 +502,10 @@
   }
   .nav-count {
     font-size: 11px;
-    font-weight: 700;
-    padding: 1px 6px;
+    font-weight: 800;
+    padding: 2px 8px;
     border-radius: 999px;
-    background: var(--bg-subtle);
+    background: var(--bg-card);
     color: var(--text-muted);
     border: 1px solid var(--border-color);
     flex-shrink: 0;
@@ -513,7 +520,7 @@
   .cat-row-wrap {
     display: flex;
     flex-direction: column;
-    border-radius: 8px;
+    border-radius: 10px;
   }
   .cat-row-wrap.drag-over-top { border-top: 3px solid var(--primary); }
   .cat-row-wrap.drag-over-bottom { border-bottom: 3px solid var(--primary); }
@@ -521,11 +528,14 @@
   .drag-handle {
     cursor: grab;
     color: var(--text-muted);
+    opacity: 0.45;
     font-size: 14px;
     padding: 0 2px;
     user-select: none;
     flex-shrink: 0;
+    transition: opacity 0.15s;
   }
+  .nav-item:hover .drag-handle { opacity: 0.9; }
   .drag-handle:active { cursor: grabbing; }
   .tree-toggle {
     width: 20px;
@@ -546,13 +556,16 @@
     padding: 0;
     border: none;
     background: transparent;
-    color: var(--danger);
-    font-size: 13px;
+    color: var(--text-muted);
+    opacity: 0.25;
+    font-size: 12px;
     font-weight: 800;
-    border-radius: 5px;
+    border-radius: 6px;
     flex-shrink: 0;
+    transition: all 0.15s;
   }
-  .cat-del-btn:hover { background: var(--danger-bg); }
+  .nav-item:hover .cat-del-btn { opacity: 0.7; color: var(--danger); }
+  .cat-del-btn:hover { opacity: 1 !important; color: var(--danger); background: var(--danger-bg); }
 
   .tree-children {
     padding-left: 18px;
@@ -1261,9 +1274,12 @@
       <div class="brand-area">
         <img src="assets/icon.png" alt="Logo" style="width:32px; height:32px; border-radius:7px; object-fit:cover; flex-shrink:0;" onerror="this.style.display='none'">
         <h1 class="app-title">QUẢN LÝ VĂN BẢN</h1>
-        <span id="storage-status-badge" class="storage-status disconnected">
-          Chưa kết nối — đang giữ tạm trong phiên này
-        </span>
+        <div style="position:relative; display:inline-flex; align-items:center;">
+          <span id="storage-status-badge" class="storage-status disconnected" style="cursor:pointer;">
+            Chưa kết nối — đang giữ tạm trong phiên này
+          </span>
+          <div id="connected-folders-popover" style="display:none; position:absolute; top:calc(100% + 6px); left:0; z-index:999; min-width:320px; max-width:460px; background:var(--bg-card); border:1px solid var(--border-color); border-radius:10px; box-shadow:0 10px 28px rgba(0,0,0,0.16); padding:10px; font-size:12.5px;"></div>
+        </div>
         <button class="help-btn" onclick="showHelp('noiluu')" title="Giải thích nơi lưu">?</button>
       </div>
       <div class="topbar-actions">
@@ -2376,23 +2392,50 @@
 
   function updateStorageStatusUI() {
     const badge = $('storage-status-badge');
+    const pop = $('connected-folders-popover');
     if (isElectron && state.nativeFolders && state.nativeFolders.length > 0) {
       badge.className = 'storage-status connected';
-      if (state.nativeFolders.length === 1) {
-        badge.textContent = `Đã kết nối: ${state.nativeFolders[0]}`;
-        badge.title = state.nativeFolders[0];
-      } else {
-        badge.textContent = `Đã kết nối: ${state.nativeFolders.length} thư mục (${state.nativeFolders.map(p => p.split(/[\\/]/).pop()).join(', ')})`;
-        badge.title = state.nativeFolders.join('\n');
+      badge.textContent = `📁 Đã kết nối: ${state.nativeFolders.length} thư mục ▾`;
+      badge.title = 'Bấm để xem danh sách các thư mục đang kết nối';
+      if (pop) {
+        pop.innerHTML = `
+          <div style="font-weight:800; margin-bottom:6px; color:var(--text-main);">📂 Các thư mục đang kết nối (${state.nativeFolders.length}):</div>
+          <div style="display:flex; flex-direction:column; gap:6px; max-height:240px; overflow:auto;">
+            ${state.nativeFolders.map((p, idx) => `
+              <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; padding:6px 8px; border-radius:7px; background:var(--bg-subtle); border:1px solid var(--border-color);">
+                <div style="min-width:0;">
+                  <div style="font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${idx + 1}. ${escapeHtml(p.split(/[\\/]/).pop() || p)}</div>
+                  <div style="font-size:11px; color:var(--text-muted); word-break:break-all;">${escapeHtml(p)}</div>
+                </div>
+                <button class="btn-xs" onclick="window.ElectronBridge.openOriginalPath('${escapeHtml(p).replace(/\\/g, '\\\\')}')">Mở</button>
+              </div>
+            `).join('')}
+          </div>
+        `;
       }
     } else if (state.rootHandle || (isElectron && state.nativeRootPath)) {
       badge.className = 'storage-status connected';
-      badge.textContent = `Đã kết nối: ${state.nativeRootPath || state.folderName} (thư mục bạn đã chọn)`;
+      const p = state.nativeRootPath || state.folderName;
+      badge.textContent = `📁 Đã kết nối: 1 thư mục ▾`;
+      if (pop) pop.innerHTML = `<div style="font-weight:700;">📂 ${escapeHtml(p)}</div>`;
     } else {
       badge.className = 'storage-status disconnected';
       badge.textContent = 'Chưa kết nối — đang giữ tạm trong phiên này';
+      if (pop) pop.innerHTML = '<div style="color:var(--text-muted);">Chưa kết nối thư mục nào.</div>';
     }
   }
+
+  $('storage-status-badge')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const pop = $('connected-folders-popover');
+    if (pop) pop.style.display = pop.style.display === 'none' ? 'block' : 'none';
+  });
+  document.addEventListener('click', (e) => {
+    const pop = $('connected-folders-popover');
+    if (pop && pop.style.display === 'block' && !pop.contains(e.target) && e.target !== $('storage-status-badge')) {
+      pop.style.display = 'none';
+    }
+  });
 
   async function connectFolder() {
     if (isElectron) {
@@ -5370,28 +5413,41 @@
         await window.ElectronBridge.watchFolder(savedRoot);
       }
 
-      // Tự động kiểm tra OTA ngầm khi mở app & định kỳ mỗi 3 phút (hiện chấm đỏ ngay khi có bản mới)
+      // Tự động kiểm tra OTA ngầm khi mở app, khi focus lại & mỗi 30 giây (đỏ nút ngay tức thì khi có bản mới)
       let lastNotifiedVer = '';
       async function silentCheckOta() {
         try {
           const repo = ($('ota-repo-input').value || 'truong787833/quan-ly-van-ban').trim();
           const res = await window.ElectronBridge.checkOtaUpdate(repo);
           const dot = $('ota-red-dot');
+          const otaBtn = $('btn-ota-modal');
           if (res && res.ok && res.hasUpdate) {
             if (dot) dot.style.display = 'inline-block';
+            if (otaBtn) {
+              otaBtn.style.background = '#fef2f2';
+              otaBtn.style.color = '#dc2626';
+              otaBtn.style.borderColor = '#f87171';
+              otaBtn.style.fontWeight = '800';
+            }
             if (lastNotifiedVer !== res.remoteVersion) {
               lastNotifiedVer = res.remoteVersion;
               showToast(`🎉 Đã có bản cập nhật mới v${res.remoteVersion}! Bấm "Cập nhật OTA" để nâng cấp.`);
             }
-          } else if (dot) {
-            dot.style.display = 'none';
+          } else {
+            if (dot) dot.style.display = 'none';
+            if (otaBtn) {
+              otaBtn.style.background = '';
+              otaBtn.style.color = '';
+              otaBtn.style.borderColor = '';
+              otaBtn.style.fontWeight = '';
+            }
           }
         } catch (e) {}
       }
-      setTimeout(silentCheckOta, 2000);
-      setInterval(silentCheckOta, 180000);
+      setTimeout(silentCheckOta, 1500);
+      setInterval(silentCheckOta, 30000);
       window.addEventListener('focus', () => {
-        if (Date.now() - (window.__lastOtaFocusCheck || 0) > 60000) {
+        if (Date.now() - (window.__lastOtaFocusCheck || 0) > 5000) {
           window.__lastOtaFocusCheck = Date.now();
           silentCheckOta();
         }

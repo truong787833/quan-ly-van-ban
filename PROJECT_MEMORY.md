@@ -15,6 +15,10 @@
   - `SafeStorage` wrapper + in-memory fallback + Watchdog chống kẹt màn che.
 
 ## 2. Nhật ký câu lệnh & Quyết định của người dùng
+- **Bản v1.3.4 — Danh sách thư mục kết nối xổ xuống, làm đẹp sidebar & OTA tự đỏ tức thì (30/11/2026)**:
+  - Thu gọn nhãn `Đã kết nối: X thư mục ▾` và thêm popover xổ xuống hiển thị danh sách từng thư mục đang kết nối kèm nút `Mở`.
+  - Làm đẹp thanh danh mục bên trái (`.nav-item` dạng thẻ bo góc, thanh nhấn trái khi chọn, làm dịu nút `✕` chỉ nổi đỏ khi di chuột).
+  - Nút `🚀 Cập nhật OTA` tự đổi nền/chữ đỏ + huy hiệu `MỚI` ngay lập tức (giảm chu kỳ kiểm tra xuống 30s và 5s khi focus cửa sổ).
 - **Bản v1.3.3 — Hoàn thiện 5 nâng cấp tiện ích & cảnh báo (30/11/2026)**:
   - Cảnh báo trùng từ khóa giữa các danh mục ngay khi bấm Lưu trong `Sửa từ khóa các danh mục`.
   - Hiện thẻ nhắc việc `⏰ Nhắc việc: X quá hạn, Y sắp đến hạn` ngay trên Bảng tổng quan (bấm vào mở thẳng Công cụ #1).
