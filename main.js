@@ -146,7 +146,7 @@ ipcMain.handle('scan-folder', async (_e, rootPath, indexFileName) => {
     } catch (e) { return; }
 
     for (const entry of entries) {
-      if (entry.name === indexFileName || entry.name.startsWith('.') || entry.name.startsWith('~$')) continue;
+      if (entry.name === indexFileName || entry.name === '_Backup_DOC' || entry.name.startsWith('.') || entry.name.startsWith('~$')) continue;
       const fullPath = path.join(dir, entry.name);
       if (entry.isDirectory()) {
         walk(fullPath, [...relParts, entry.name]);
@@ -1132,50 +1132,97 @@ ipcMain.handle('create-nd30-template', async (_e, opts) => {
   }
 });
 
-// 3. Chuyển đổi hàng loạt .doc -> .docx an toàn (sao lưu bản .doc cũ vào _Backup_DOC)
+// 3. Chuyển đổi hàng loạt .doc -> .docx an toàn (dùng 1 phiên Word duy nhất cho tốc độ cao, sao lưu bản .doc cũ vào _Backup_DOC)
 ipcMain.handle('batch-convert-doc-to-docx', async (_e, items) => {
   const results = [];
   if (!Array.isArray(items) || items.length === 0) return results;
+
+  const jobs = [];
   for (const item of items) {
     const fullPath = item.fullPath;
-    if (!fullPath || !fs.existsSync(fullPath) || !fullPath.toLowerCase().endsWith('.doc')) {
-      results.push({ id: item.id, ok: false, error: 'File không hợp lệ' });
+    if (!fullPath || !fs.existsSync(fullPath) || !fullPath.toLowerCase().endsWith('.doc') || fullPath.includes(`${path.sep}_Backup_DOC${path.sep}`)) {
+      results.push({ id: item.id, ok: false, error: 'File không hợp lệ hoặc đang nằm trong _Backup_DOC' });
       continue;
     }
-    try {
-      const dir = path.dirname(fullPath);
-      const base = path.basename(fullPath, path.extname(fullPath));
-      const newPath = path.join(dir, `${base}.docx`);
-      const backupDir = path.join(item.rootFolder || dir, '_Backup_DOC');
-      fs.mkdirSync(backupDir, { recursive: true });
-      const backupPath = path.join(backupDir, path.basename(fullPath));
-
-      const ps = `
-        $ErrorActionPreference = 'Stop'
-        $inP = $env:QLVB_IN
-        $outP = $env:QLVB_OUT
-        $word = $null; $doc = $null
-        try {
-          $word = New-Object -ComObject Word.Application
-          $word.Visible = $false
-          $word.DisplayAlerts = 0
-          $doc = $word.Documents.Open($inP, $false, $true)
-          $doc.SaveAs2($outP, 16)
-        } finally {
-          if ($doc) { try { $doc.Close($false) } catch {} }
-          if ($word) { try { $word.Quit() } catch {} }
-        }
-      `;
-      await runWordPs(ps, { QLVB_IN: fullPath, QLVB_OUT: newPath }, 30000);
-      if (fs.existsSync(newPath)) {
-        fs.renameSync(fullPath, backupPath);
-        results.push({ id: item.id, ok: true, newPath, newName: `${base}.docx`, backupPath });
-      } else {
-        results.push({ id: item.id, ok: false, error: 'Không xuất được .docx' });
-      }
-    } catch (err) {
-      results.push({ id: item.id, ok: false, error: err.message });
+    const dir = path.dirname(fullPath);
+    const base = path.basename(fullPath, path.extname(fullPath));
+    const newPath = path.join(dir, `${base}.docx`);
+    const backupDir = path.join(item.rootFolder || dir, '_Backup_DOC');
+    fs.mkdirSync(backupDir, { recursive: true });
+    let backupPath = path.join(backupDir, path.basename(fullPath));
+    if (fs.existsSync(backupPath)) {
+      backupPath = path.join(backupDir, `${base}_${Date.now()}.doc`);
     }
+    jobs.push({ id: item.id, fullPath, newPath, newName: `${base}.docx`, backupPath });
   }
+
+  if (jobs.length === 0) return results;
+
+  const jsonPath = path.join(os.tmpdir(), `qlvb_d2d_${Date.now()}.json`);
+  const outJsonPath = path.join(os.tmpdir(), `qlvb_d2d_res_${Date.now()}.json`);
+  fs.writeFileSync(jsonPath, JSON.stringify(jobs), 'utf8');
+
+  const ps = `
+    $ErrorActionPreference = 'Stop'
+    $jobs = [System.IO.File]::ReadAllText($env:QLVB_D2D_IN, [System.Text.Encoding]::UTF8) | ConvertFrom-Json
+    $outList = @()
+    $word = $null
+    try {
+      $word = New-Object -ComObject Word.Application
+      $word.Visible = $false
+      $word.DisplayAlerts = 0
+      $word.AutomationSecurity = 3
+      foreach ($j in $jobs) {
+        $doc = $null
+        try {
+          $doc = $word.Documents.Open($j.fullPath, $false, $true)
+          $doc.SaveAs2($j.newPath, 16)
+          $doc.Close($false)
+          $doc = $null
+          $outList += @{ id = $j.id; ok = $true; error = '' }
+        } catch {
+          if ($doc) { try { $doc.Close($false) } catch {} }
+          $outList += @{ id = $j.id; ok = $false; error = $_.Exception.Message }
+        }
+      }
+    } finally {
+      if ($word) { try { $word.Quit() } catch {} }
+    }
+    $jsonOut = $outList | ConvertTo-Json -Compress
+    if ($outList.Count -eq 1) { $jsonOut = '[' + $jsonOut + ']' }
+    [System.IO.File]::WriteAllText($env:QLVB_D2D_OUT, $jsonOut, [System.Text.Encoding]::UTF8)
+  `;
+
+  try {
+    const timeoutMs = Math.max(45000, jobs.length * 8000);
+    await runWordPs(ps, { QLVB_D2D_IN: jsonPath, QLVB_D2D_OUT: outJsonPath }, timeoutMs);
+    const psResults = fs.existsSync(outJsonPath) ? JSON.parse(fs.readFileSync(outJsonPath, 'utf8')) : [];
+    const map = new Map(psResults.map(r => [r.id, r]));
+
+    for (const j of jobs) {
+      const r = map.get(j.id);
+      if (r && r.ok && fs.existsSync(j.newPath)) {
+        try {
+          fs.renameSync(j.fullPath, j.backupPath);
+        } catch (mvErr) {
+          try {
+            fs.copyFileSync(j.fullPath, j.backupPath);
+            fs.unlinkSync(j.fullPath);
+          } catch (e2) {}
+        }
+        results.push({ id: j.id, ok: true, newPath: j.newPath, newName: j.newName, backupPath: j.backupPath });
+      } else {
+        results.push({ id: j.id, ok: false, error: (r && r.error) || 'Không xuất được .docx' });
+      }
+    }
+  } catch (err) {
+    for (const j of jobs) {
+      results.push({ id: j.id, ok: false, error: err.message });
+    }
+  } finally {
+    try { fs.unlinkSync(jsonPath); } catch {}
+    try { fs.unlinkSync(outJsonPath); } catch {}
+  }
+
   return results;
 });

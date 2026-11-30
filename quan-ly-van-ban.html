@@ -4440,7 +4440,7 @@
   }
 
   // ==================== 6 CÔNG CỤ THÊM ====================
-  window.openExtraTool = function(toolKey) {
+  window.openExtraTool = async function(toolKey) {
     const titleEl = $('extra-tool-title');
     const bodyEl = $('extra-tool-body');
 
@@ -4742,6 +4742,17 @@
         openModal('extra-tool-modal');
         return;
       }
+      // Dọn các bản ghi cũ nằm trong _Backup_DOC nếu lỡ có từ bản trước
+      const beforeLen = state.docs.length;
+      state.docs = state.docs.filter(d => {
+        const fp = (d.fullPath || '').toLowerCase();
+        const parts = getDocPathParts(d).map(p => String(p).toLowerCase());
+        return !parts.includes('_backup_doc') && !fp.includes('\\_backup_doc\\') && !fp.includes('/_backup_doc/');
+      });
+      if (state.docs.length !== beforeLen) {
+        await saveIndexToDisk();
+        renderAll();
+      }
       const oldDocs = state.docs.filter(d => d.ext === 'doc' && !d.missingOriginal);
       if (oldDocs.length === 0) {
         bodyEl.innerHTML = '<p>Tuyệt vời! Hiện không có file <code>.doc</code> cũ nào cần chuyển đổi.</p>';
@@ -4785,6 +4796,7 @@
         });
         const resList = await window.ElectronBridge.batchConvertDocToDocx(payload);
         let okCnt = 0;
+        const errs = [];
         for (const r of resList) {
           if (r.ok) {
             const doc = state.docs.find(x => x.id === r.id);
@@ -4794,12 +4806,22 @@
               doc.fullPath = r.newPath;
               okCnt++;
             }
+          } else if (r.error) {
+            errs.push(r.error);
           }
         }
         await saveIndexToDisk();
         renderAll();
-        $('doc2docx-status').innerHTML = `<span style="color:var(--success);">✔ Đã chuyển xong ${okCnt}/${ids.length} file sang .docx (bản .doc gốc đã cất vào _Backup_DOC).</span>`;
-        $('btn-doc2docx-run').disabled = false;
+        if (okCnt > 0 && errs.length === 0) {
+          showToast(`✔ Đã chuyển xong ${okCnt}/${ids.length} file sang .docx!`);
+          openExtraTool('doc2docx');
+        } else if (okCnt > 0) {
+          $('doc2docx-status').innerHTML = `<span style="color:var(--warning);">⚠ Đã chuyển ${okCnt}/${ids.length} file. Lỗi ${errs.length} file: ${escapeHtml(errs[0])}</span>`;
+          $('btn-doc2docx-run').disabled = false;
+        } else {
+          $('doc2docx-status').innerHTML = `<span style="color:var(--danger);">✖ Chưa chuyển được file nào (0/${ids.length}): ${escapeHtml(errs[0] || 'Lỗi không xác định')}</span>`;
+          $('btn-doc2docx-run').disabled = false;
+        }
       };
     } else if (toolKey === 'related') {
       titleEl.textContent = '6. Gợi ý văn bản liên quan';
