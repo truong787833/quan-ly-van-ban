@@ -134,6 +134,24 @@
     --border-color: #475569; --warning-bg: #fef08a; --warning-text: #422006;
     --pattern-color: rgba(248, 250, 252, 0.07);
   }
+  body[data-theme="midnight"] {
+    --bg-app: #090d16; --bg-card: #131b2e; --bg-subtle: #0e1424; --bg-hover: #1e293b;
+    --bg-active: #2563eb; --text-main: #f1f5f9; --text-muted: #94a3b8; --text-active: #ffffff;
+    --border-color: #293548; --primary: #3b82f6; --warning-bg: #fef08a; --warning-text: #422006;
+    --pattern-color: rgba(56, 189, 248, 0.08);
+  }
+  body[data-theme="lavender"] {
+    --bg-app: #f3e8ff; --bg-card: #ffffff; --bg-subtle: #faf5ff; --bg-hover: #e9d5ff;
+    --bg-active: #ddd6fe; --text-main: #2e1065; --text-muted: #5b21b6; --text-active: #4c1d95;
+    --border-color: #d8b4fe; --primary: #7c3aed; --primary-hover: #6d28d9;
+    --pattern-color: rgba(124, 58, 237, 0.08);
+  }
+  body[data-theme="mica"] {
+    --bg-app: #e8eef5; --bg-card: rgba(255, 255, 255, 0.94); --bg-subtle: #f4f7fb; --bg-hover: #dce6f2;
+    --bg-active: #dbeafe; --text-main: #0f172a; --text-muted: #475569; --text-active: #1d4ed8;
+    --border-color: #cbd5e1; --shadow-sm: 0 2px 6px rgba(15, 23, 42, 0.05); --shadow-md: 0 8px 24px rgba(15, 23, 42, 0.09);
+    --pattern-color: rgba(37, 99, 235, 0.06);
+  }
 
   /* 4 HỌA TIẾT NỀN — CHỈ VẼ Ở KHOẢNG TRỐNG NỀN NGOÀI */
   body[data-pattern="none"] { background-image: none; }
@@ -155,6 +173,17 @@
       linear-gradient(to right, var(--pattern-color) 1px, transparent 1px),
       linear-gradient(to bottom, var(--pattern-color) 1px, transparent 1px);
     background-size: 24px 24px;
+  }
+  body[data-pattern="waves"] {
+    background-image: radial-gradient(circle at 100% 50%, transparent 20%, var(--pattern-color) 21%, var(--pattern-color) 34%, transparent 35%, transparent),
+      radial-gradient(circle at 0% 50%, transparent 20%, var(--pattern-color) 21%, var(--pattern-color) 34%, transparent 35%, transparent);
+    background-size: 36px 36px;
+  }
+  body[data-pattern="tech"] {
+    background-image:
+      radial-gradient(var(--pattern-color) 2px, transparent 2px),
+      linear-gradient(to right, var(--pattern-color) 1px, transparent 1px);
+    background-size: 28px 28px;
   }
 
   html, body {
@@ -700,18 +729,53 @@
   /* CHẾ ĐỘ THẺ (CARDS) */
   .cards-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
-    gap: 12px;
+    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+    gap: 14px;
   }
   .doc-card {
-    background: var(--bg-subtle);
+    background: var(--bg-card);
     border: 1px solid var(--border-color);
-    border-radius: 10px;
-    padding: 12px;
+    border-radius: 12px;
+    padding: 14px;
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 9px;
     min-width: 0;
+    box-shadow: var(--shadow-sm);
+    transition: transform 0.14s ease, box-shadow 0.14s ease, border-color 0.14s ease;
+  }
+  .doc-card:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--shadow-md);
+    border-color: var(--primary);
+  }
+
+  /* BỐ CỤC TỰ CHỌN */
+  body[data-layout="list_wide"] .cards-grid {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+  body[data-layout="list_wide"] .doc-card {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    padding: 11px 14px;
+  }
+  body[data-layout="list_wide"] .doc-card-top {
+    flex: 1 1 320px;
+    align-items: center;
+  }
+  body[data-layout="list_wide"] .doc-meta {
+    flex: 0 1 auto;
+  }
+  body[data-layout="list_wide"] .doc-actions {
+    margin-top: 0;
+    padding-top: 0;
+  }
+  body[data-layout="focus"] #dashboard-section,
+  body[data-layout="focus"] #upload-dropzone {
+    display: none;
   }
   .doc-card-top {
     display: flex;
@@ -802,10 +866,14 @@
     background: var(--bg-card);
   }
   table.doc-table th, table.doc-table td {
-    padding: 9px 10px;
+    padding: 10px 12px;
     border-bottom: 1px solid var(--border-color);
     text-align: left;
-    vertical-align: top;
+    vertical-align: middle;
+  }
+  table.doc-table td:last-child {
+    white-space: nowrap;
+    width: 1%;
   }
   table.doc-table th {
     background: var(--bg-subtle);
@@ -813,7 +881,7 @@
     color: var(--text-main);
     white-space: nowrap;
   }
-  table.doc-table tr:hover td { background: var(--bg-hover); }
+  table.doc-table tr:hover td { background: var(--bg-subtle); }
 
   /* CÔNG CỤ THÊM (GẬP MẶC ĐỊNH) */
   .extra-tools-grid {
@@ -1540,13 +1608,16 @@
     </div>
     <div class="modal-body">
       <div class="field-group">
-        <label>Chọn màu nền (tất cả đều giữ chữ đậm, tương phản cao)</label>
+        <label>Chọn màu nền (8 giao diện tương phản cao, chữ rõ nét)</label>
         <div style="display:flex; flex-wrap:wrap; gap:8px;" id="theme-choices">
           <button class="btn-sm" data-theme-pick="default">⚪ Mặc định</button>
+          <button class="btn-sm" data-theme-pick="mica">🪟 Kính sáng (Win11)</button>
           <button class="btn-sm" data-theme-pick="mint">🟢 Xanh lá sáng</button>
           <button class="btn-sm" data-theme-pick="sky">🔵 Xanh biển</button>
+          <button class="btn-sm" data-theme-pick="lavender">🌸 Tím nhẹ</button>
           <button class="btn-sm" data-theme-pick="warm">🟡 Giấy ấm</button>
           <button class="btn-sm" data-theme-pick="dark">⚫ Tối đậm</button>
+          <button class="btn-sm" data-theme-pick="midnight">🌌 Tối Xanh Đêm</button>
         </div>
       </div>
       <div class="field-group">
@@ -1556,6 +1627,17 @@
           <button class="btn-sm" data-pattern-pick="dots">Chấm nhỏ</button>
           <button class="btn-sm" data-pattern-pick="stripes">Sọc chéo</button>
           <button class="btn-sm" data-pattern-pick="grid">Lưới mờ</button>
+          <button class="btn-sm" data-pattern-pick="waves">Sóng tròn nhẹ</button>
+          <button class="btn-sm" data-pattern-pick="tech">Lưới chấm hiện đại</button>
+        </div>
+      </div>
+      <div class="field-group">
+        <label>Chọn kiểu bố cục sắp xếp giao diện</label>
+        <div style="display:flex; flex-wrap:wrap; gap:8px;" id="layout-choices">
+          <button class="btn-sm" data-layout-pick="standard">🧩 Chuẩn hiện đại (Thẻ lưới)</button>
+          <button class="btn-sm" data-layout-pick="list_wide">📄 Danh sách ngang rộng</button>
+          <button class="btn-sm" data-layout-pick="explorer">📊 Bảng gọn (1 hàng nút)</button>
+          <button class="btn-sm" data-layout-pick="focus">🎯 Tối giản tập trung (Ẩn thống kê)</button>
         </div>
       </div>
     </div>
@@ -1712,6 +1794,7 @@
     expandedMonths: {},
     theme: SafeStorage.get('qlvb_theme', 'default'),
     pattern: SafeStorage.get('qlvb_pattern', 'none'),
+    layout: SafeStorage.get('qlvb_layout', 'standard'),
     pin: SafeStorage.get('qlvb_pin', ''),
     sessionFiles: new Map(), // docId -> File (dùng khi chưa kết nối hoặc mới upload trong phiên)
     pendingUploadItems: [],
@@ -3537,12 +3620,12 @@
                   ${doc.note ? `<div class="note-box">${escapeHtml(doc.note)}</div>` : '<span style="color:var(--text-muted); font-size:12px;">—</span>'}
                 </td>
                 <td>
-                  <div style="display:flex; flex-wrap:wrap; gap:4px;">
-                    <button class="btn-xs btn-primary" onclick="openPreview('${doc.id}')">👁 Xem</button>
-                    <button class="btn-xs" onclick="openOriginalById('${doc.id}')">📂 Mở gốc</button>
-                    <button class="btn-xs" onclick="openEditDoc('${doc.id}', true)">📝 Ghi chú</button>
-                    <button class="btn-xs" onclick="openEditDoc('${doc.id}', false)">✏ Sửa</button>
-                    <button class="btn-xs btn-danger" onclick="deleteDocById('${doc.id}')">🗑</button>
+                  <div style="display:flex; flex-wrap:nowrap; gap:5px; align-items:center;">
+                    <button class="btn-xs btn-primary" style="white-space:nowrap;" onclick="openPreview('${doc.id}')">👁 Xem</button>
+                    <button class="btn-xs" style="white-space:nowrap;" onclick="openOriginalById('${doc.id}')">📂 Mở gốc</button>
+                    <button class="btn-xs" style="white-space:nowrap;" onclick="openEditDoc('${doc.id}', true)">📝 Ghi chú</button>
+                    <button class="btn-xs" style="white-space:nowrap;" onclick="openEditDoc('${doc.id}', false)">✏ Sửa</button>
+                    <button class="btn-xs btn-danger" style="white-space:nowrap;" onclick="deleteDocById('${doc.id}')">🗑</button>
                   </div>
                 </td>
               </tr>
@@ -4086,6 +4169,10 @@
   function applyThemeAndPattern() {
     document.body.setAttribute('data-theme', state.theme);
     document.body.setAttribute('data-pattern', state.pattern);
+    document.body.setAttribute('data-layout', state.layout || 'standard');
+    document.querySelectorAll('[data-theme-pick]').forEach(b => b.classList.toggle('btn-primary', b.dataset.themePick === state.theme));
+    document.querySelectorAll('[data-pattern-pick]').forEach(b => b.classList.toggle('btn-primary', b.dataset.patternPick === state.pattern));
+    document.querySelectorAll('[data-layout-pick]').forEach(b => b.classList.toggle('btn-primary', b.dataset.layoutPick === (state.layout || 'standard')));
   }
   applyThemeAndPattern();
 
@@ -4104,6 +4191,22 @@
       SafeStorage.set('qlvb_pattern', state.pattern);
       applyThemeAndPattern();
       showToast('Đã đổi họa tiết nền');
+    });
+  });
+  document.querySelectorAll('[data-layout-pick]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      state.layout = btn.dataset.layoutPick;
+      SafeStorage.set('qlvb_layout', state.layout);
+      if (state.layout === 'explorer') {
+        state.viewMode = 'table';
+        SafeStorage.set('qlvb_view_mode', 'table');
+      } else if (state.layout === 'standard' || state.layout === 'list_wide') {
+        state.viewMode = 'cards';
+        SafeStorage.set('qlvb_view_mode', 'cards');
+      }
+      applyThemeAndPattern();
+      renderDocList();
+      showToast('Đã đổi kiểu bố cục giao diện');
     });
   });
 

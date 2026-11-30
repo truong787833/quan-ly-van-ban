@@ -25,6 +25,13 @@
   - Thêm nút `🔓 Kết nối lại thư mục để xem chuẩn bản gốc` ngay trong khung xem trước nếu trình duyệt chưa cấp lại quyền đọc đĩa sau F5.
   - Hỗ trợ chọn trực tiếp thư mục có sẵn trên máy (lưu `diskParts` vị trí thật trên đĩa để quét, tìm kiếm, xem trước và mở file gốc tại chỗ mà không nhân đôi file/thư mục).
   - Chỉ giữ nút Đóng và `Mở file gốc`, không có nút tải xuống.
+- **Bản v1.0.8 — Nâng cấp toàn diện Giao diện, 8 Nền, 6 Họa tiết & 4 Bố cục (30/11/2026)**:
+  - Sửa lỗi cột Thao tác trong chế độ Bảng bị xếp chồng dọc thành 1 hàng ngang phẳng gọn đẹp.
+  - Nâng cấp thẻ tài liệu có đổ bóng mềm & hiệu ứng nổi khi hover.
+  - Mở rộng lên **8 màu nền** (`Mặc định`, `Kính sáng Win11`, `Xanh lá sáng`, `Xanh biển`, `Tím nhẹ`, `Giấy ấm`, `Tối đậm`, `Tối Xanh Đêm`), **6 họa tiết nền**, và **4 kiểu bố cục** (`Chuẩn hiện đại`, `Danh sách ngang rộng`, `Bảng gọn`, `Tối giản tập trung`).
+- **Bản v1.0.7 — Logo QLVB mới bo tròn nền trong suốt (30/11/2026)**:
+  - Chuyển đổi ảnh logo QLVB người dùng cung cấp sang `assets/icon.png` và `assets/icon.ico` (256x256, bo tròn nền trong suốt 100%).
+  - Build `QUẢN LÝ VĂN BẢN Setup 1.0.7.exe`, `QUAN_LY_VAN_BAN_Portable_v1.0.7.exe` và phát hành OTA `v1.0.7` lên GitHub.
 - **Bản v1.0.6 — Bản quyền theo máy, Setup.exe (NSIS) & Hướng dẫn sử dụng (30/11/2026)**:
   - Tích hợp màn hình kích hoạt bản quyền theo Mã thiết bị (`KEY-XXXX-XXXX`), tương thích 100% với web cấp key `https://delicate-blini-4949e6.netlify.app/` (hỗ trợ cả `KEY-ACT-...` vĩnh viễn và `KEY-EXP-...` có thời hạn).
   - Đóng gói bộ cài `dist\QUẢN LÝ VĂN BẢN Setup 1.0.6.exe` (NSIS, tạo shortcut Desktop & Start Menu), `dist\QUAN_LY_VAN_BAN_Portable_v1.0.6.exe`, file `HUONG_DAN_SU_DUNG.txt`, và đẩy OTA `v1.0.6` lên GitHub.
