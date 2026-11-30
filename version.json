@@ -1,6 +1,6 @@
 {
-  "version": "1.4.0",
+  "version": "1.4.1",
   "releaseDate": "2026-11-30",
-  "notes": "v1.4.0: Xem trước PowerPoint (.ppt/.pptx) từng slide; tách riêng bộ lọc & nhãn màu PDF/DOCX/DOC/PPTX/XLSX/JPG; tạo tự động PowerPoint (.pptx) từ Word có đủ mục, bảng, chuyển cảnh và hiệu ứng.",
+  "notes": "v1.4.1: Sửa lỗi đăng ký trùng ipcMain.handle('word-to-pptx') trong main.js.",
   "otaUrl": "https://github.com/truong787833/quan-ly-van-ban/releases/latest/download/latest_ota_package.zip"
 }

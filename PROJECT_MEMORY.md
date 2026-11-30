@@ -15,6 +15,8 @@
   - `SafeStorage` wrapper + in-memory fallback + Watchdog chống kẹt màn che.
 
 ## 2. Nhật ký câu lệnh & Quyết định của người dùng
+- **Bản v1.4.1 — Sửa lỗi đăng ký trùng `word-to-pptx` trong `main.js` (30/11/2026)**:
+  - Xóa khối `ipcMain.handle('word-to-pptx')` bị chèn trùng tại dòng 173 trong `main.js`, kiểm tra `node -c main.js` đạt 0 lỗi và đồng bộ trực tiếp vào bản cài đặt trên máy.
 - **Bản v1.4.0 — Xem trước PowerPoint, tách riêng loại file & tạo PowerPoint tự động từ Word (30/11/2026)**:
   - Hỗ trợ xem trước `.ppt`/`.pptx` từng slide sắc nét qua PowerPoint COM → PDF (`convert-ppt-for-preview`).
   - Tách riêng bộ lọc & chip lọc nhanh có đếm số lượng (`PDF`, `DOCX`, `DOC`, `PPTX/PPT`, `XLSX/XLS`, `JPG/Ảnh`) và nhãn màu riêng từng đuôi file (`DOCX`, `DOC`, `PPTX`, `PDF`, `XLS`, `JPG`).
