@@ -216,7 +216,7 @@ ipcMain.handle('open-original-path', async (_e, fullPath) => {
   return { ok: !errMsg, error: errMsg || '' };
 });
 
-// Dùng Microsoft Word chạy ngầm chuyển tạm .doc -> .docx để xem trước chuẩn 100% (KHÔNG sửa file .doc gốc)
+// Dùng Microsoft Word chạy ngầm xuất tạm .doc/.docx -> .pdf để xem trước chuẩn 100.00% từng pixel (KHÔNG sửa file gốc)
 ipcMain.handle('convert-doc-for-preview', async (_e, fullPath) => {
   try {
     if (!fullPath || !fs.existsSync(fullPath)) return { ok: false };
@@ -226,9 +226,9 @@ ipcMain.handle('convert-doc-for-preview', async (_e, fullPath) => {
     const key = crypto.createHash('md5').update(`${fullPath}_${st.mtimeMs}_${st.size}`).digest('hex');
     const cacheDir = path.join(app.getPath('userData'), 'doc_preview_cache');
     fs.mkdirSync(cacheDir, { recursive: true });
-    const outPath = path.join(cacheDir, `${key}.docx`);
+    const outPdfPath = path.join(cacheDir, `${key}.pdf`);
 
-    if (!fs.existsSync(outPath)) {
+    if (!fs.existsSync(outPdfPath)) {
       const psScript = `
         $word = $null; $doc = $null;
         try {
@@ -236,23 +236,23 @@ ipcMain.handle('convert-doc-for-preview', async (_e, fullPath) => {
           $word.Visible = $false
           $word.DisplayAlerts = 0
           $doc = $word.Documents.Open('${fullPath.replace(/'/g, "''")}', $false, $true)
-          $doc.SaveAs2('${outPath.replace(/'/g, "''")}', 16)
+          $doc.SaveAs2('${outPdfPath.replace(/'/g, "''")}', 17)
         } finally {
           if ($doc) { try { $doc.Close($false) } catch {} }
           if ($word) { try { $word.Quit() } catch {} }
         }
       `;
       await new Promise((resolve, reject) => {
-        execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', psScript], { timeout: 25000 }, (err) => {
+        execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', psScript], { timeout: 30000 }, (err) => {
           if (err) reject(err);
           else resolve();
         });
       });
     }
 
-    if (fs.existsSync(outPath)) {
-      const buf = fs.readFileSync(outPath);
-      return { ok: true, data: new Uint8Array(buf) };
+    if (fs.existsSync(outPdfPath)) {
+      const buf = fs.readFileSync(outPdfPath);
+      return { ok: true, format: 'pdf', data: new Uint8Array(buf) };
     }
     return { ok: false };
   } catch (e) {

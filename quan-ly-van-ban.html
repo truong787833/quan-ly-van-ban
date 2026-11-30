@@ -4018,13 +4018,12 @@
     const ext = doc.ext;
 
     try {
-      if (ext === 'pdf' && window.pdfjsLib) {
-        const ab = await fileObj.arrayBuffer();
+      async function renderPdfBufferToStage(ab) {
         const pdf = await window.pdfjsLib.getDocument({ data: ab }).promise;
         let hasP = false, hasL = false;
         for (let p = 1; p <= pdf.numPages; p++) {
           const page = await pdf.getPage(p);
-          const viewport = page.getViewport({ scale: 1.4 });
+          const viewport = page.getViewport({ scale: 1.5 });
           if (viewport.width > viewport.height) hasL = true;
           else hasP = true;
           const canvas = document.createElement('canvas');
@@ -4039,7 +4038,26 @@
           : (hasL ? 'Khổ giấy: A4 ngang (landscape)' : 'Khổ giấy: A4 dọc (portrait)');
         toolbar.style.display = 'flex';
         setPreviewZoomMode(previewZoomMode);
+      }
+
+      if (ext === 'pdf' && window.pdfjsLib) {
+        const ab = await fileObj.arrayBuffer();
+        await renderPdfBufferToStage(ab);
         return;
+      }
+
+      // Trong .exe: ưu tiên dùng chính Microsoft Word xuất PDF tạm để xem chuẩn 100.00% y hệt Word gốc (cả .doc và .docx)
+      if ((ext === 'docx' || ext === 'doc') && isElectron && window.pdfjsLib && window.ElectronBridge.convertDocForPreview) {
+        const fullP = doc.fullPath || [doc.rootFolder || state.nativeRootPath, ...getDocPathParts(doc), doc.name].join('\\');
+        stage.innerHTML = '<div style="color:#fff; font-weight:700;">Đang dựng bản xem trước chuẩn 100% từ Microsoft Word...</div>';
+        const conv = await window.ElectronBridge.convertDocForPreview(fullP);
+        if (conv && conv.ok && conv.data && conv.format === 'pdf') {
+          stage.innerHTML = '';
+          const ab = conv.data.buffer.slice(conv.data.byteOffset, conv.data.byteOffset + conv.data.byteLength);
+          await renderPdfBufferToStage(ab);
+          return;
+        }
+        stage.innerHTML = '';
       }
 
       if (ext === 'docx' && window.docx && window.docx.renderAsync) {
