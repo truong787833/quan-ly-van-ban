@@ -1427,10 +1427,14 @@ ipcMain.handle('word-to-pptx', async (_e, opts) => {
   const extractJson = path.join(os.tmpdir(), `qlvb_w2p_in_${Date.now()}.json`);
   const slidesJson = path.join(os.tmpdir(), `qlvb_w2p_sl_${Date.now()}.json`);
 
-  const condenseText = (raw, maxLen = 135) => {
+  const condenseText = (raw, maxLen = 155) => {
     const clean = String(raw || '').replace(/^[-+•*]\s+/, '').replace(/\s+/g, ' ').trim();
-    if (!clean) return '';
-    const sentences = clean.split(/(?<=[\.\!\?])\s+/).map(s => s.trim()).filter(Boolean);
+    if (!clean || clean.length < 8 || /^[\d\.\-\)\s]+$/.test(clean)) return '';
+    // Tách câu thông minh: KHÔNG cắt sau số thứ tự (1., 2., 3.) hay chữ viết tắt (đ/c., TP., QĐ., NĐ.)
+    const sentences = clean
+      .split(/(?<=[a-zàáảãạăắằẳẵặâấầẩẫậèéẻẽẹêếềểễệìíỉĩịòóỏõọôốồổỗộơớờởỡợùúủũụưứừửữựỳýỷỹỵ\)\]][\.\!\?])\s+(?=[A-ZĐÀÁẢÃẠĂẮẰẲẴẶÂẤẦẨẪẬÈÉẺẼẸÊẾỀỂỄỆÌÍỈĨỊÒÓỎÕỌÔỐỒỔỖỘƠỚỜỞỠỢÙÚỦŨỤƯỨỪỬỮỰỲÝỶỸỴ“"0-9])/)
+      .map(s => s.trim())
+      .filter(s => s.length >= 12);
     let picked = sentences[0] || clean;
     if (sentences.length > 1) {
       const important = sentences.find(s => /(\d+%|\d+\/\d+|nhằm|mục tiêu|yêu cầu|trọng tâm|kết quả|tập trung|đảm bảo|thực hiện|nghiêm|quyết tâm)/i.test(s));
@@ -1439,7 +1443,7 @@ ipcMain.handle('word-to-pptx', async (_e, opts) => {
     if (picked.length <= maxLen) return picked;
     const cut = picked.slice(0, maxLen);
     const sp = cut.lastIndexOf(' ');
-    return (sp > 60 ? cut.slice(0, sp) : cut).trim() + '...';
+    return (sp > 65 ? cut.slice(0, sp) : cut).trim() + '...';
   };
 
   try {
@@ -1528,44 +1532,63 @@ ipcMain.handle('word-to-pptx', async (_e, opts) => {
     const flushBullets = () => {
       if (curBullets.length === 0) return;
       const maxPerSlide = isSummary ? 5 : 7;
-      const maxChars = isSummary ? 540 : 680;
+      const maxChars = isSummary ? 580 : 700;
       let chunk = [];
       let charCnt = 0;
       let part = 1;
       let slidesForSection = 0;
-      for (const b of curBullets) {
+      for (let bi = 0; bi < curBullets.length; bi++) {
+        const b = curBullets[bi];
         if ((chunk.length >= maxPerSlide || charCnt + b.text.length > maxChars) && chunk.length > 0) {
           if (isSummary && slidesForSection >= 2) break;
+          // Không để mục con (sub) đứng mồ côi ở cuối slide
+          let carry = null;
+          if (chunk.length > 1 && chunk[chunk.length - 1].kind === 'sub') {
+            carry = chunk.pop();
+          }
           contentSlides.push({ type: 'bullets', title: part === 1 ? curTitle : `${curTitle} (tiếp)`, items: chunk });
           slidesForSection++;
-          chunk = [];
-          charCnt = 0;
+          chunk = carry ? [carry] : [];
+          charCnt = carry ? carry.text.length : 0;
           part++;
         }
         chunk.push(b);
         charCnt += b.text.length;
       }
       if (chunk.length > 0 && !(isSummary && slidesForSection >= 2)) {
-        contentSlides.push({ type: 'bullets', title: part === 1 ? curTitle : `${curTitle} (tiếp)`, items: chunk });
+        // Nếu trang cuối chỉ có 1-2 ý rất ngắn thì gộp ngược vào trang trước cùng mục
+        const prev = contentSlides[contentSlides.length - 1];
+        const chunkChars = chunk.reduce((a, x) => a + x.text.length, 0);
+        if (prev && prev.title.startsWith(curTitle) && prev.items.length + chunk.length <= 7 && chunkChars < 240) {
+          prev.items.push(...chunk);
+        } else if (chunk.some(x => x.kind === 'bullet' || x.text.length > 10)) {
+          contentSlides.push({ type: 'bullets', title: part === 1 ? curTitle : `${curTitle} (tiếp)`, items: chunk });
+        }
       }
       curBullets = [];
     };
 
     for (const p of contentParas) {
       const t = String(p.text || '').replace(/\s+:/g, ':').trim();
+      if (!t || t.length < 6 || /^[\d\.\-\)\s]+$/.test(t)) continue;
       if (/^(I|II|III|IV|V|VI|VII|VIII|IX|X)+\.\s+/.test(t)) {
         flushBullets();
         curTitle = t;
         if (!tocTitles.includes(t)) tocTitles.push(t);
       } else if (/^\d+\.\s+/.test(t) && t.length < 110) {
-        if (curBullets.length >= (isSummary ? 4 : 5)) flushBullets();
+        if (curBullets.length >= (isSummary ? 5 : 6)) flushBullets();
         curBullets.push({ kind: 'sub', text: t });
       } else {
-        const clean = isSummary ? condenseText(t, 135) : (t.replace(/^[-+•*]\s+/, '').trim().slice(0, 260));
-        if (clean) curBullets.push({ kind: 'bullet', text: `• ${clean}` });
+        const clean = isSummary ? condenseText(t, 155) : (t.replace(/^[-+•*]\s+/, '').trim().slice(0, 260));
+        if (clean && clean.length >= 8) curBullets.push({ kind: 'bullet', text: `• ${clean}` });
       }
     }
     flushBullets();
+
+    // Giới hạn tổng số slide nội dung ở chế độ Tóm tắt (~12-14 slide) để bài trình chiếu luôn gọn
+    const finalContentSlides = isSummary && contentSlides.length > 13
+      ? contentSlides.filter(s => !s.title.endsWith('(tiếp)')).slice(0, 13)
+      : contentSlides;
 
     const slides = [];
     slides.push({ type: 'cover', title: docTitle, subtitle: docSubtitle || (isSummary ? 'Tóm tắt nội dung trọng tâm' : 'Báo cáo trình chiếu từ văn bản Word') });
@@ -1576,7 +1599,7 @@ ipcMain.handle('word-to-pptx', async (_e, opts) => {
         items: tocTitles.slice(0, 7).map(t => ({ kind: 'sub', text: t }))
       });
     }
-    slides.push(...contentSlides);
+    slides.push(...finalContentSlides);
 
     for (let ti = 0; ti < tables.length; ti++) {
       if (tables[ti].rows && tables[ti].rows.length >= 2) {

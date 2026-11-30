@@ -15,6 +15,9 @@
   - `SafeStorage` wrapper + in-memory fallback + Watchdog chống kẹt màn che.
 
 ## 2. Nhật ký câu lệnh & Quyết định của người dùng
+- **Bản v1.4.4 — Sửa lỗi cắt cụt câu sau '3.' & gộp slide gọn ~10–15 trang (30/11/2026)**:
+  - Sửa `condenseText` không tách câu sau số thứ tự (`1.`, `2.`, `3.`) hay chữ viết tắt (`đ/c.`, `TP.`, `QĐ.`), loại bỏ hoàn toàn các mảnh cụt `< 8` ký tự gây slide trống.
+  - Không để tiêu đề mục con (`sub`) đứng mồ côi ở cuối slide; tự gộp trang cuối ngắn vào trang trước cùng mục và giới hạn gọn tối đa 13 slide nội dung ở chế độ Tóm tắt.
 - **Bản v1.4.3 — PowerPoint Tóm tắt ý chính gọn đẹp (~10–15 slide) & Dán dàn ý AI (30/11/2026)**:
   - Thêm chế độ mặc định `Tóm tắt ý chính` (`mode = 'summary'`) tự chắt lọc câu trọng tâm/số liệu (~135 ký tự/ý), giới hạn tối đa 2 slide/mục lớn để bài trình chiếu gọn ~10–15 slide, vẫn giữ tùy chọn `Đầy đủ`.
   - Tự thêm Slide 2 `NỘI DUNG TRÌNH CHIẾU` (Mục lục), khung thẻ trắng bo góc (`msoShapeRoundedRectangle`) trên nền dịu, và ô tùy chọn `Dán sẵn dàn ý từ Gemini/ChatGPT`.
