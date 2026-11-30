@@ -1047,6 +1047,10 @@ ipcMain.handle('create-nd30-template', async (_e, opts) => {
                   $cellRng.ParagraphFormat.Alignment = $(if ($ri -eq 0) { 1 } else { 0 })
                 }
               }
+              try {
+                $wt.AutoFitBehavior(2)
+                $wt.Rows.Item(1).Shading.BackgroundPatternColor = 15987699
+              } catch {}
               continue
             }
 

@@ -4756,10 +4756,17 @@
           if (node.nodeType !== 1) return '';
           const tag = node.tagName.toUpperCase();
           if (tag === 'BR') return '\n';
-          if (tag === 'TABLE') {
-            const rows = Array.from(node.querySelectorAll('tr')).map(tr =>
-              '| ' + Array.from(tr.querySelectorAll('th,td')).map(td => td.innerText.replace(/\s+/g, ' ').trim()).join(' | ') + ' |'
-            );
+          if (tag === 'TABLE' || node.getAttribute('role') === 'table') {
+            const rowEls = tag === 'TABLE'
+              ? Array.from(node.querySelectorAll('tr'))
+              : Array.from(node.querySelectorAll('[role="row"]'));
+            const rows = rowEls.map(tr => {
+              const cellEls = tag === 'TABLE'
+                ? Array.from(tr.querySelectorAll('th,td'))
+                : Array.from(tr.querySelectorAll('[role="columnheader"],[role="cell"]'));
+              const vals = cellEls.map(td => (td.textContent || '').replace(/\u00a0/g, ' ').replace(/\s+/g, ' ').trim());
+              return vals.some(Boolean) ? ('| ' + vals.join(' | ') + ' |') : '';
+            }).filter(Boolean);
             lines.push(...rows);
             return '';
           }

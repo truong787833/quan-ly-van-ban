@@ -15,6 +15,9 @@
   - `SafeStorage` wrapper + in-memory fallback + Watchdog chống kẹt màn che.
 
 ## 2. Nhật ký câu lệnh & Quyết định của người dùng
+- **Bản v1.3.1 — Hỗ trợ bảng HTML/role=table khi copy từ Gemini & tô đẹp bảng Word (30/11/2026)**:
+  - Nâng cấp `paste` handler trên `#nd30-ai-body` hỗ trợ cả `<table>` lẫn `[role="table"]`, dùng `textContent` thay `innerText` trên DOM tách rời để không mất bảng khi quét chuột copy từ Gemini.
+  - Tự động căn vừa bảng A4 (`AutoFitBehavior(2)`) và tô nền xám nhạt cho dòng tiêu đề bảng trong `create-nd30-template`.
 - **Bản v1.3.0 — Thanh tiến trình % cho #8 & chống trùng file đang mở cho #7 (30/11/2026)**:
   - Thêm kênh `doc2docx-progress` (`preload.js`, `main.js`) hiển thị thanh tiến trình `% (current/total)` theo thời gian thực khi chuyển `.doc → .docx`.
   - Công cụ #7 tự đặt tên file theo tiêu đề AI (khi để trống Trích yếu) và tự thêm `_2, _3...` nếu trùng file đang mở trong Word để không bao giờ bị lỗi khóa file (`Word không thể lưu tệp này vì nó đang được mở ở đâu đó`).
