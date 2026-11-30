@@ -2721,6 +2721,7 @@
   window.selectView = function(filterObj) {
     state.currentFilter = Object.assign({ type: 'all', category: null, month: null, subFolder: null }, filterObj);
     renderSidebar();
+    renderDashboard();
     renderDocList();
   };
 
@@ -4712,10 +4713,10 @@
 
   function renderAll() {
     deduplicateDocs();
-    updateStorageStatusUI();
-    renderSidebar();
-    renderDashboard();
-    renderDocList();
+    try { updateStorageStatusUI(); } catch (e) {}
+    try { renderSidebar(); } catch (e) {}
+    try { renderDashboard(); } catch (e) {}
+    try { renderDocList(); } catch (e) {}
   }
 
   renderAll();

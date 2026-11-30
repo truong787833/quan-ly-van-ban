@@ -1,6 +1,6 @@
 {
-  "version": "1.1.2",
+  "version": "1.1.3",
   "releaseDate": "2026-11-30",
-  "notes": "v1.1.2: Hỗ trợ kết nối & quét song song NHIỀU thư mục cùng lúc (gộp thêm thư mục mới không làm mất/báo đỏ file thư mục cũ).",
+  "notes": "v1.1.3: Đồng bộ 100% số lượng văn bản giữa Bảng tổng quan và Danh mục bên trái.",
   "otaUrl": "https://github.com/truong787833/quan-ly-van-ban/releases/latest/download/latest_ota_package.zip"
 }
