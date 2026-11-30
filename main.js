@@ -612,16 +612,15 @@ ipcMain.handle('format-nd30-word', async (_e, fullPath, overwrite = false) => {
         foreach ($p in $doc.Paragraphs) {
           $p.Range.Font.Name = 'Times New Roman'
           if ($p.Range.Tables.Count -eq 0) {
-            if ($p.Range.Font.Size -lt 12 -or $p.Range.Font.Size -gt 16) {
-              # giữ cỡ tiêu đề lớn nếu >16, còn chữ thường chuẩn hóa 14pt
-            } else {
+            if ($p.Range.Font.Size -ge 12 -and $p.Range.Font.Size -le 15) {
               $p.Range.Font.Size = 14
             }
             $p.SpaceAfter = 6
             $p.LineSpacingRule = 5 # wdLineSpaceMultiple
             $p.LineSpacing = $word.LinesToPoints(1.15)
-            # Chỉ thụt đầu dòng 1.27cm cho đoạn căn trái/đều không phải tiêu đề căn giữa
-            if ($p.Alignment -eq 0 -or $p.Alignment -eq 3) {
+            # Chỉ thụt đầu dòng 1.27cm cho đoạn văn dài thực sự (tránh làm lệch Quốc hiệu, Tiêu đề, mục I/1.2.3)
+            $txt = $p.Range.Text.Trim()
+            if (($p.Alignment -eq 0 -or $p.Alignment -eq 3) -and $txt.Length -gt 110 -and $p.LeftIndent -eq 0 -and -not $txt.StartsWith('1.') -and -not $txt.StartsWith('I.')) {
               $p.FirstLineIndent = $word.CentimetersToPoints(1.27)
             }
           }
