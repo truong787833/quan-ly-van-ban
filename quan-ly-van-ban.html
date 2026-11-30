@@ -2513,10 +2513,20 @@
           state.sessionFiles.delete(doc.id);
         }
       }
-      let addedCount = 0;
+      const existingPaths = new Set(state.docs.map(d => [...getDocPathParts(d), d.name].join('/').normalize('NFC').toLowerCase()));
+      const existingBuckets = new Set(state.docs.map(d => {
+        const nn = (d.name || '').normalize('NFC').replace(/[\s\u00A0]+/g, ' ').trim().toLowerCase();
+        return `${nn}::kb_${Math.round((d.size || 0) / 1024)}`;
+      }));
+
+      const addedNames = [];
       for (const item of diskFiles) {
-        const key = [...item.parts, item.name].join('/').toLowerCase();
-        if (state.docs.some(d => [...getDocPathParts(d), d.name].join('/').toLowerCase() === key)) continue;
+        const key = [...item.parts, item.name].join('/').normalize('NFC').toLowerCase();
+        const nn = (item.name || '').normalize('NFC').replace(/[\s\u00A0]+/g, ' ').trim().toLowerCase();
+        const bucket = `${nn}::kb_${Math.round((item.size || 0) / 1024)}`;
+        if (existingPaths.has(key) || existingBuckets.has(bucket)) continue;
+        existingPaths.add(key);
+        existingBuckets.add(bucket);
         const u8 = await window.ElectronBridge.readFileBuffer(item.fullPath);
         const fileObj = u8 ? new File([u8], item.name, { lastModified: item.lastModified }) : null;
         const textContent = fileObj ? await extractTextFromFile(fileObj) : '';
@@ -2551,13 +2561,22 @@
           diskParts: item.parts,
           fullPath: item.fullPath
         });
-        addedCount++;
+        addedNames.push(item.name);
       }
       await saveIndexToDisk();
       renderAll();
       if (!silent) {
         const missingCount = state.docs.filter(d => d.missingOriginal).length;
-        showToast(`Đã quét xong: nhận thêm ${addedCount} file mới${missingCount ? `, ${missingCount} file báo không thấy bản gốc` : ''}.`);
+        if (addedNames.length > 0) {
+          showNiceAlert('🔄 Kết quả quét thư mục lưu', `
+            <p>Đã nhận thêm <strong>${addedNames.length}</strong> văn bản mới${missingCount ? ` (${missingCount} file báo không thấy bản gốc)` : ''}:</p>
+            <ul style="max-height:240px; overflow:auto; padding-left:18px; margin:6px 0; font-size:13px;">
+              ${addedNames.map(n => `<li>${escapeHtml(n)}</li>`).join('')}
+            </ul>
+          `);
+        } else {
+          showToast(`Đã quét xong: thư mục đã đồng bộ (0 file mới${missingCount ? `, ${missingCount} file báo không thấy bản gốc` : ''}).`);
+        }
       }
       return;
     }

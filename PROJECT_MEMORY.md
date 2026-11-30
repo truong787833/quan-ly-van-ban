@@ -25,6 +25,9 @@
   - Thêm nút `🔓 Kết nối lại thư mục để xem chuẩn bản gốc` ngay trong khung xem trước nếu trình duyệt chưa cấp lại quyền đọc đĩa sau F5.
   - Hỗ trợ chọn trực tiếp thư mục có sẵn trên máy (lưu `diskParts` vị trí thật trên đĩa để quét, tìm kiếm, xem trước và mở file gốc tại chỗ mà không nhân đôi file/thư mục).
   - Chỉ giữ nút Đóng và `Mở file gốc`, không có nút tải xuống.
+- **Bản v1.1.0 — Chấm đỏ thông báo OTA tự động (30/11/2026)**:
+  - Tự động kiểm tra ngầm khi mở app, khi focus lại cửa sổ và định kỳ mỗi 3 phút qua GitHub API (không gửi bất kỳ dữ liệu nào ra ngoài).
+  - Hễ có bản mới, tự bật chấm đỏ **`MỚI`** trên góc nút **🚀 Cập nhật OTA** và hiện thông báo góc màn hình.
 - **Bản v1.0.8 — Nâng cấp toàn diện Giao diện, 8 Nền, 6 Họa tiết & 4 Bố cục (30/11/2026)**:
   - Sửa lỗi cột Thao tác trong chế độ Bảng bị xếp chồng dọc thành 1 hàng ngang phẳng gọn đẹp.
   - Nâng cấp thẻ tài liệu có đổ bóng mềm & hiệu ứng nổi khi hover.

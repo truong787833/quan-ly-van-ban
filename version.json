@@ -1,6 +1,6 @@
 {
-  "version": "1.1.0",
+  "version": "1.1.1",
   "releaseDate": "2026-11-30",
-  "notes": "v1.1.0: Tự động kiểm tra bản mới ngầm và hiện chấm đỏ MỚI ngay trên nút Cập nhật OTA khi có bản cập nhật.",
+  "notes": "v1.1.1: Sửa lỗi Quét lại thư mục đếm trùng file và liệt kê rõ tên từng file mới vừa tìm thấy.",
   "otaUrl": "https://github.com/truong787833/quan-ly-van-ban/releases/latest/download/latest_ota_package.zip"
 }
