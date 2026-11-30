@@ -14,6 +14,8 @@ contextBridge.exposeInMainWorld('ElectronBridge', {
   openOriginalPath: (fullPath) => ipcRenderer.invoke('open-original-path', fullPath),
   showItemInFolder: (fullPath) => ipcRenderer.invoke('show-item-in-folder', fullPath),
   convertDocForPreview: (fullPath) => ipcRenderer.invoke('convert-doc-for-preview', fullPath),
+  convertPptForPreview: (fullPath) => ipcRenderer.invoke('convert-ppt-for-preview', fullPath),
+  wordToPptx: (opts) => ipcRenderer.invoke('word-to-pptx', opts),
   watchFolder: (rootPath) => ipcRenderer.invoke('watch-folder', rootPath),
   onFolderChanged: (cb) => ipcRenderer.on('folder-changed', (_e, data) => cb(data)),
   // GitHub OTA

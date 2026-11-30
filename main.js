@@ -169,6 +169,281 @@ ipcMain.handle('scan-folder', async (_e, rootPath, indexFileName) => {
   return results;
 });
 
+// 4. Tạo tự động bài trình chiếu PowerPoint (.pptx) từ nội dung file Word (đủ mục, bảng, chuyển cảnh & hiệu ứng)
+ipcMain.handle('word-to-pptx', async (_e, opts) => {
+  const { fullPath, theme = 'red-gold', transition = 'fade', animate = true } = opts || {};
+  if (!fullPath || !fs.existsSync(fullPath)) return { ok: false, error: 'Không tìm thấy file Word gốc.' };
+
+  const dir = path.dirname(fullPath);
+  const base = path.basename(fullPath, path.extname(fullPath));
+  let outPath = path.join(dir, `${base}_TrinhChieu.pptx`);
+  let idx = 2;
+  while (fs.existsSync(outPath)) {
+    outPath = path.join(dir, `${base}_TrinhChieu_${idx}.pptx`);
+    idx++;
+  }
+
+  const extractJson = path.join(os.tmpdir(), `qlvb_w2p_in_${Date.now()}.json`);
+  const slidesJson = path.join(os.tmpdir(), `qlvb_w2p_sl_${Date.now()}.json`);
+
+  try {
+    // Bước 1: Dùng Word COM trích xuất đoạn văn & bảng biểu chuẩn xác
+    const psExtract = `
+      $ErrorActionPreference = 'Stop'
+      $inP = $env:QLVB_IN
+      $outJ = $env:QLVB_JSON
+      $word = $null; $doc = $null
+      $paras = @()
+      $tables = @()
+      try {
+        $word = New-Object -ComObject Word.Application
+        $word.Visible = $false
+        $word.DisplayAlerts = 0
+        $doc = $word.Documents.Open($inP, $false, $true)
+        foreach ($p in $doc.Paragraphs) {
+          if ($p.Range.Tables.Count -eq 0) {
+            $t = $p.Range.Text.Trim()
+            if (-not [string]::IsNullOrWhiteSpace($t)) {
+              $paras += @{ text = $t; bold = ($p.Range.Font.Bold -eq -1 -or $p.Range.Font.Bold -eq 1) }
+            }
+          }
+        }
+        foreach ($tbl in $doc.Tables) {
+          if ($tbl.Borders.Enable -eq 0 -and $tbl.Rows.Count -le 2 -and $tbl.Columns.Count -eq 2) { continue }
+          $rows = @()
+          $maxR = [Math]::Min($tbl.Rows.Count, 8)
+          $maxC = [Math]::Min($tbl.Columns.Count, 6)
+          for ($r = 1; $r -le $maxR; $r++) {
+            $rowArr = @()
+            for ($c = 1; $c -le $maxC; $c++) {
+              try {
+                $cellTxt = ($tbl.Cell($r, $c).Range.Text -replace "[\\r\\a]+", " ").Trim()
+                $rowArr += $cellTxt
+              } catch { $rowArr += "" }
+            }
+            $rows += ,$rowArr
+          }
+          if ($rows.Count -ge 2) { $tables += ,@{ rows = $rows } }
+        }
+      } finally {
+        if ($doc) { try { $doc.Close($false) } catch {} }
+        if ($word) { try { $word.Quit() } catch {} }
+      }
+      $res = @{ paras = $paras; tables = $tables } | ConvertTo-Json -Depth 6 -Compress
+      $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+      [System.IO.File]::WriteAllText($outJ, $res, $utf8NoBom)
+    `;
+    await runWordPs(psExtract, { QLVB_IN: fullPath, QLVB_JSON: extractJson }, 45000);
+    const rawEx = fs.readFileSync(extractJson, 'utf8').replace(/^\uFEFF/, '').trim();
+    const extracted = JSON.parse(rawEx || '{"paras":[],"tables":[]}');
+    const paras = Array.isArray(extracted.paras) ? extracted.paras : [];
+    const tables = Array.isArray(extracted.tables) ? extracted.tables : [];
+
+    // Bước 2: Chia Slide thông minh (Bìa + các mục I./1. + bảng + Kết thúc)
+    let docTitle = base.replace(/_/g, ' ');
+    let docSubtitle = '';
+    const contentParas = [];
+    for (let i = 0; i < paras.length; i++) {
+      const t = String(paras[i].text || '').trim();
+      if (!t) continue;
+      if (/^(CỘNG HÒA XÃ HỘI|Độc lập\s*[–-]\s*Tự do|Số:|Nơi nhận:|THỦ TRƯỞNG|\(Ký|\[Họ)/i.test(t)) continue;
+      if (i < 6 && /^(BÁO CÁO|KẾ HOẠCH|CÔNG VĂN|TỜ TRÌNH|QUYẾT ĐỊNH|CHƯƠNG TRÌNH)/i.test(t)) {
+        docTitle = t;
+        continue;
+      }
+      if (i < 8 && !docSubtitle && !/^(I|II|III|IV|V|1)\.\s/.test(t) && t.length < 140 && contentParas.length === 0) {
+        docSubtitle = t;
+        continue;
+      }
+      contentParas.push(paras[i]);
+    }
+
+    const slides = [];
+    slides.push({ type: 'cover', title: docTitle, subtitle: docSubtitle || 'Báo cáo trình chiếu tự động từ văn bản Word' });
+
+    let curTitle = 'NỘI DUNG CHÍNH';
+    let curBullets = [];
+    const flushBullets = () => {
+      if (curBullets.length === 0) return;
+      let chunk = [];
+      let charCnt = 0;
+      let part = 1;
+      for (const b of curBullets) {
+        if ((chunk.length >= 5 || charCnt + b.length > 520) && chunk.length > 0) {
+          slides.push({ type: 'bullets', title: part === 1 ? curTitle : `${curTitle} (tiếp)`, items: chunk });
+          chunk = [];
+          charCnt = 0;
+          part++;
+        }
+        chunk.push(b);
+        charCnt += b.length;
+      }
+      if (chunk.length > 0) {
+        slides.push({ type: 'bullets', title: part === 1 ? curTitle : `${curTitle} (tiếp)`, items: chunk });
+      }
+      curBullets = [];
+    };
+
+    for (const p of contentParas) {
+      const t = String(p.text || '').trim();
+      if (/^(I|II|III|IV|V|VI|VII|VIII|IX|X)+\.\s+/.test(t)) {
+        flushBullets();
+        curTitle = t;
+      } else if (/^\d+\.\s+/.test(t) && t.length < 110) {
+        if (curBullets.length >= 3) flushBullets();
+        curBullets.push(`▸ ${t}`);
+      } else {
+        const clean = t.length > 260 ? (t.slice(0, 255).trim() + '...') : t;
+        curBullets.push(clean);
+      }
+    }
+    flushBullets();
+
+    for (let ti = 0; ti < tables.length; ti++) {
+      if (tables[ti].rows && tables[ti].rows.length >= 2) {
+        slides.push({ type: 'table', title: `Bảng số liệu tổng hợp ${tables.length > 1 ? `(${ti + 1})` : ''}`.trim(), rows: tables[ti].rows });
+      }
+    }
+
+    slides.push({ type: 'end', title: 'TRÂN TRỌNG CẢM ƠN!', subtitle: docTitle });
+
+    fs.writeFileSync(slidesJson, JSON.stringify({ theme, transition, animate: !!animate, slides }), 'utf8');
+
+    // Bước 3: Dùng PowerPoint COM dựng file .pptx hoàn chỉnh có chuyển cảnh & hiệu ứng
+    const psPpt = `
+      $ErrorActionPreference = 'Stop'
+      $cfg = [System.IO.File]::ReadAllText($env:QLVB_SLIDES, [System.Text.Encoding]::UTF8) | ConvertFrom-Json
+      $outP = $env:QLVB_OUT
+
+      # Bảng màu RGB (PowerPoint dùng BGR integer: R + G*256 + B*65536)
+      function Rgb([int]$r, [int]$g, [int]$b) { return ($r + ($g * 256) + ($b * 65536)) }
+      if ($cfg.theme -eq 'green') {
+        $cPrimary = Rgb 20 83 45; $cAccent = Rgb 22 163 74; $cBg = Rgb 248 250 252; $cText = Rgb 15 23 42
+      } elseif ($cfg.theme -eq 'navy') {
+        $cPrimary = Rgb 15 23 42; $cAccent = Rgb 37 99 235; $cBg = Rgb 248 250 252; $cText = Rgb 15 23 42
+      } else {
+        $cPrimary = Rgb 153 27 27; $cAccent = Rgb 217 119 6; $cBg = Rgb 255 251 235; $cText = Rgb 30 41 59
+      }
+      $cWhite = Rgb 255 255 255
+
+      $transCode = 3849 # ppEffectFade
+      if ($cfg.transition -eq 'push') { $transCode = 3853 }
+      elseif ($cfg.transition -eq 'wipe') { $transCode = 3846 }
+
+      $ppt = $null; $pres = $null
+      try {
+        $ppt = New-Object -ComObject PowerPoint.Application
+        $pres = $ppt.Presentations.Add(-1)
+        $pres.PageSetup.SlideWidth = 960
+        $pres.PageSetup.SlideHeight = 540
+
+        $sNum = 0
+        foreach ($sd in $cfg.slides) {
+          $sNum++
+          $sl = $pres.Slides.Add($sNum, 12) # ppLayoutBlank = 12
+          $sl.FollowMasterBackground = 0
+          $sl.SlideShowTransition.EntryEffect = $transCode
+          $sl.SlideShowTransition.Duration = 0.6
+
+          if ($sd.type -eq 'cover' -or $sd.type -eq 'end') {
+            $sl.Background.Fill.ForeColor.RGB = $cPrimary
+            $bar = $sl.Shapes.AddShape(1, 0, 200, 960, 8)
+            $bar.Fill.ForeColor.RGB = $cAccent; $bar.Line.Visible = 0
+
+            $tbTitle = $sl.Shapes.AddTextbox(1, 70, 130, 820, 170)
+            $tbTitle.TextFrame.WordWrap = -1
+            $tbTitle.TextFrame.TextRange.Text = $sd.title
+            $tbTitle.TextFrame.TextRange.Font.Name = 'Times New Roman'
+            $tbTitle.TextFrame.TextRange.Font.Size = 36
+            $tbTitle.TextFrame.TextRange.Font.Bold = -1
+            $tbTitle.TextFrame.TextRange.Font.Color.RGB = $cWhite
+            $tbTitle.TextFrame.TextRange.ParagraphFormat.Alignment = 2
+
+            $tbSub = $sl.Shapes.AddTextbox(1, 90, 310, 780, 120)
+            $tbSub.TextFrame.WordWrap = -1
+            $tbSub.TextFrame.TextRange.Text = $sd.subtitle
+            $tbSub.TextFrame.TextRange.Font.Name = 'Times New Roman'
+            $tbSub.TextFrame.TextRange.Font.Size = 20
+            $tbSub.TextFrame.TextRange.Font.Italic = -1
+            $tbSub.TextFrame.TextRange.Font.Color.RGB = $cWhite
+            $tbSub.TextFrame.TextRange.ParagraphFormat.Alignment = 2
+          } else {
+            $sl.Background.Fill.ForeColor.RGB = $cBg
+            $hdr = $sl.Shapes.AddShape(1, 0, 0, 960, 76)
+            $hdr.Fill.ForeColor.RGB = $cPrimary; $hdr.Line.Visible = 0
+            $line = $sl.Shapes.AddShape(1, 0, 76, 960, 5)
+            $line.Fill.ForeColor.RGB = $cAccent; $line.Line.Visible = 0
+
+            $tbH = $sl.Shapes.AddTextbox(1, 36, 12, 888, 56)
+            $tbH.TextFrame.WordWrap = -1
+            $tbH.TextFrame.TextRange.Text = $sd.title
+            $tbH.TextFrame.TextRange.Font.Name = 'Times New Roman'
+            $tbH.TextFrame.TextRange.Font.Size = 24
+            $tbH.TextFrame.TextRange.Font.Bold = -1
+            $tbH.TextFrame.TextRange.Font.Color.RGB = $cWhite
+
+            if ($sd.type -eq 'table') {
+              $rCnt = $sd.rows.Count
+              $cCnt = $sd.rows[0].Count
+              $tSh = $sl.Shapes.AddTable($rCnt, $cCnt, 36, 100, 888, 390)
+              $tbl = $tSh.Table
+              for ($ri = 0; $ri -lt $rCnt; $ri++) {
+                for ($ci = 0; $ci -lt $cCnt; $ci++) {
+                  $cell = $tbl.Cell($ri + 1, $ci + 1)
+                  $cell.Shape.TextFrame.TextRange.Text = $sd.rows[$ri][$ci]
+                  $cell.Shape.TextFrame.TextRange.Font.Name = 'Times New Roman'
+                  $cell.Shape.TextFrame.TextRange.Font.Size = 14
+                  if ($ri -eq 0) {
+                    $cell.Shape.Fill.ForeColor.RGB = $cPrimary
+                    $cell.Shape.TextFrame.TextRange.Font.Color.RGB = $cWhite
+                    $cell.Shape.TextFrame.TextRange.Font.Bold = -1
+                  } else {
+                    $cell.Shape.Fill.ForeColor.RGB = $cWhite
+                    $cell.Shape.TextFrame.TextRange.Font.Color.RGB = $cText
+                  }
+                }
+              }
+              if ($cfg.animate) {
+                try { $sl.TimeLine.MainSequence.AddEffect($tSh, 10, 0, 1) | Out-Null } catch {}
+              }
+            } else {
+              $tbB = $sl.Shapes.AddTextbox(1, 44, 102, 872, 395)
+              $tbB.TextFrame.WordWrap = -1
+              $tbB.TextFrame.TextRange.Text = ($sd.items -join "\`r")
+              $tbB.TextFrame.TextRange.Font.Name = 'Times New Roman'
+              $tbB.TextFrame.TextRange.Font.Size = 20
+              $tbB.TextFrame.TextRange.Font.Color.RGB = $cText
+              $tbB.TextFrame.TextRange.ParagraphFormat.SpaceAfter = 12
+              $tbB.TextFrame.TextRange.ParagraphFormat.Bullet.Visible = -1
+              if ($cfg.animate) {
+                try { $sl.TimeLine.MainSequence.AddEffect($tbB, 10, 0, 1) | Out-Null } catch {}
+              }
+            }
+
+            $tbP = $sl.Shapes.AddTextbox(1, 860, 504, 70, 26)
+            $tbP.TextFrame.TextRange.Text = "$sNum"
+            $tbP.TextFrame.TextRange.Font.Size = 12
+            $tbP.TextFrame.TextRange.Font.Color.RGB = $cPrimary
+            $tbP.TextFrame.TextRange.ParagraphFormat.Alignment = 3
+          }
+        }
+        $pres.SaveAs($outP)
+      } finally {
+        if ($pres) { try { $pres.Close() } catch {} }
+        if ($ppt) { try { $ppt.Quit() } catch {} }
+      }
+    `;
+    await runWordPs(psPpt, { QLVB_SLIDES: slidesJson, QLVB_OUT: outPath }, 60000);
+    await shell.openPath(outPath);
+    return { ok: true, outPath, slideCount: slides.length };
+  } catch (err) {
+    return { ok: false, error: 'Không tạo được PowerPoint: ' + err.message };
+  } finally {
+    try { fs.unlinkSync(extractJson); } catch {}
+    try { fs.unlinkSync(slidesJson); } catch {}
+  }
+});
+
 ipcMain.handle('read-file-buffer', async (_e, fullPath) => {
   if (!fullPath || !fs.existsSync(fullPath)) return null;
   const buf = fs.readFileSync(fullPath);
@@ -276,6 +551,59 @@ ipcMain.handle('convert-doc-for-preview', async (_e, fullPath) => {
         });
       });
     }
+
+    if (fs.existsSync(outPdfPath)) {
+      const buf = fs.readFileSync(outPdfPath);
+      return { ok: true, format: 'pdf', data: new Uint8Array(buf) };
+    }
+    return { ok: false };
+  } catch (e) {
+    return { ok: false, error: e.message };
+  }
+});
+
+// Dùng Microsoft PowerPoint chạy ngầm xuất tạm .ppt/.pptx -> .pdf để xem trước từng slide chuẩn 100%
+ipcMain.handle('convert-ppt-for-preview', async (_e, fullPath) => {
+  try {
+    if (!fullPath || !fs.existsSync(fullPath)) return { ok: false };
+    const { execFile } = require('child_process');
+    const crypto = require('crypto');
+    const st = fs.statSync(fullPath);
+    const cacheDir = path.join(app.getPath('userData'), 'doc_preview_cache');
+    fs.mkdirSync(cacheDir, { recursive: true });
+    const cacheKey = crypto.createHash('md5').update(`ppt_${fullPath}_${st.mtimeMs}_${st.size}`).digest('hex');
+    const outPdfPath = path.join(cacheDir, `${cacheKey}.pdf`);
+
+    if (fs.existsSync(outPdfPath)) {
+      const buf = fs.readFileSync(outPdfPath);
+      return { ok: true, format: 'pdf', data: new Uint8Array(buf) };
+    }
+
+    const ps = `
+      $ErrorActionPreference = 'Stop'
+      $inP = $env:QLVB_IN
+      $outP = $env:QLVB_OUT
+      $ppt = $null; $pres = $null
+      try {
+        $ppt = New-Object -ComObject PowerPoint.Application
+        $pres = $ppt.Presentations.Open($inP, -1, 0, 0)
+        $pres.SaveAs($outP, 32)
+      } finally {
+        if ($pres) { try { $pres.Close() } catch {} }
+        if ($ppt) { try { $ppt.Quit() } catch {} }
+      }
+    `;
+    const encoded = Buffer.from(ps, 'utf16le').toString('base64');
+    await new Promise((resolve, reject) => {
+      execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand', encoded], {
+        windowsHide: true,
+        timeout: 45000,
+        env: { ...process.env, QLVB_IN: fullPath, QLVB_OUT: outPdfPath }
+      }, (err) => {
+        if (err) reject(err);
+        else resolve();
+      });
+    });
 
     if (fs.existsSync(outPdfPath)) {
       const buf = fs.readFileSync(outPdfPath);
@@ -1353,4 +1681,279 @@ ipcMain.handle('batch-convert-doc-to-docx', async (_e, items) => {
   }
 
   return results;
+});
+
+// 4. Tạo tự động bài trình chiếu PowerPoint (.pptx) từ nội dung file Word (đủ mục, bảng, chuyển cảnh & hiệu ứng)
+ipcMain.handle('word-to-pptx', async (_e, opts) => {
+  const { fullPath, theme = 'red-gold', transition = 'fade', animate = true } = opts || {};
+  if (!fullPath || !fs.existsSync(fullPath)) return { ok: false, error: 'Không tìm thấy file Word gốc.' };
+
+  const dir = path.dirname(fullPath);
+  const base = path.basename(fullPath, path.extname(fullPath));
+  let outPath = path.join(dir, `${base}_TrinhChieu.pptx`);
+  let idx = 2;
+  while (fs.existsSync(outPath)) {
+    outPath = path.join(dir, `${base}_TrinhChieu_${idx}.pptx`);
+    idx++;
+  }
+
+  const extractJson = path.join(os.tmpdir(), `qlvb_w2p_in_${Date.now()}.json`);
+  const slidesJson = path.join(os.tmpdir(), `qlvb_w2p_sl_${Date.now()}.json`);
+
+  try {
+    // Bước 1: Dùng Word COM trích xuất đoạn văn & bảng biểu chuẩn xác
+    const psExtract = `
+      $ErrorActionPreference = 'Stop'
+      $inP = $env:QLVB_IN
+      $outJ = $env:QLVB_JSON
+      $word = $null; $doc = $null
+      $paras = @()
+      $tables = @()
+      try {
+        $word = New-Object -ComObject Word.Application
+        $word.Visible = $false
+        $word.DisplayAlerts = 0
+        $doc = $word.Documents.Open($inP, $false, $true)
+        foreach ($p in $doc.Paragraphs) {
+          if ($p.Range.Tables.Count -eq 0) {
+            $t = $p.Range.Text.Trim()
+            if (-not [string]::IsNullOrWhiteSpace($t)) {
+              $paras += @{ text = $t; bold = ($p.Range.Font.Bold -eq -1 -or $p.Range.Font.Bold -eq 1) }
+            }
+          }
+        }
+        foreach ($tbl in $doc.Tables) {
+          if ($tbl.Borders.Enable -eq 0 -and $tbl.Rows.Count -le 2 -and $tbl.Columns.Count -eq 2) { continue }
+          $rows = @()
+          $maxR = [Math]::Min($tbl.Rows.Count, 8)
+          $maxC = [Math]::Min($tbl.Columns.Count, 6)
+          for ($r = 1; $r -le $maxR; $r++) {
+            $rowArr = @()
+            for ($c = 1; $c -le $maxC; $c++) {
+              try {
+                $cellTxt = ($tbl.Cell($r, $c).Range.Text -replace "[\\r\\a]+", " ").Trim()
+                $rowArr += $cellTxt
+              } catch { $rowArr += "" }
+            }
+            $rows += ,$rowArr
+          }
+          if ($rows.Count -ge 2) { $tables += ,@{ rows = $rows } }
+        }
+      } finally {
+        if ($doc) { try { $doc.Close($false) } catch {} }
+        if ($word) { try { $word.Quit() } catch {} }
+      }
+      $res = @{ paras = $paras; tables = $tables } | ConvertTo-Json -Depth 6 -Compress
+      $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+      [System.IO.File]::WriteAllText($outJ, $res, $utf8NoBom)
+    `;
+    await runWordPs(psExtract, { QLVB_IN: fullPath, QLVB_JSON: extractJson }, 45000);
+    const rawEx = fs.readFileSync(extractJson, 'utf8').replace(/^\uFEFF/, '').trim();
+    const extracted = JSON.parse(rawEx || '{"paras":[],"tables":[]}');
+    const paras = Array.isArray(extracted.paras) ? extracted.paras : [];
+    const tables = Array.isArray(extracted.tables) ? extracted.tables : [];
+
+    // Bước 2: Chia Slide thông minh (Bìa + các mục I./1. + bảng + Kết thúc)
+    let docTitle = base.replace(/_/g, ' ');
+    let docSubtitle = '';
+    const contentParas = [];
+    for (let i = 0; i < paras.length; i++) {
+      const t = String(paras[i].text || '').trim();
+      if (!t) continue;
+      if (/^(CỘNG HÒA XÃ HỘI|Độc lập\s*[–-]\s*Tự do|Số:|Nơi nhận:|THỦ TRƯỞNG|\(Ký|\[Họ)/i.test(t)) continue;
+      if (i < 6 && /^(BÁO CÁO|KẾ HOẠCH|CÔNG VĂN|TỜ TRÌNH|QUYẾT ĐỊNH|CHƯƠNG TRÌNH)/i.test(t)) {
+        docTitle = t;
+        continue;
+      }
+      if (i < 8 && !docSubtitle && !/^(I|II|III|IV|V|1)\.\s/.test(t) && t.length < 140 && contentParas.length === 0) {
+        docSubtitle = t;
+        continue;
+      }
+      contentParas.push(paras[i]);
+    }
+
+    const slides = [];
+    slides.push({ type: 'cover', title: docTitle, subtitle: docSubtitle || 'Báo cáo trình chiếu tự động từ văn bản Word' });
+
+    let curTitle = 'NỘI DUNG CHÍNH';
+    let curBullets = [];
+    const flushBullets = () => {
+      if (curBullets.length === 0) return;
+      let chunk = [];
+      let charCnt = 0;
+      let part = 1;
+      for (const b of curBullets) {
+        if ((chunk.length >= 5 || charCnt + b.length > 520) && chunk.length > 0) {
+          slides.push({ type: 'bullets', title: part === 1 ? curTitle : `${curTitle} (tiếp)`, items: chunk });
+          chunk = [];
+          charCnt = 0;
+          part++;
+        }
+        chunk.push(b);
+        charCnt += b.length;
+      }
+      if (chunk.length > 0) {
+        slides.push({ type: 'bullets', title: part === 1 ? curTitle : `${curTitle} (tiếp)`, items: chunk });
+      }
+      curBullets = [];
+    };
+
+    for (const p of contentParas) {
+      const t = String(p.text || '').trim();
+      if (/^(I|II|III|IV|V|VI|VII|VIII|IX|X)+\.\s+/.test(t)) {
+        flushBullets();
+        curTitle = t;
+      } else if (/^\d+\.\s+/.test(t) && t.length < 110) {
+        if (curBullets.length >= 3) flushBullets();
+        curBullets.push(`▸ ${t}`);
+      } else {
+        const clean = t.length > 260 ? (t.slice(0, 255).trim() + '...') : t;
+        curBullets.push(clean);
+      }
+    }
+    flushBullets();
+
+    for (let ti = 0; ti < tables.length; ti++) {
+      if (tables[ti].rows && tables[ti].rows.length >= 2) {
+        slides.push({ type: 'table', title: `Bảng số liệu tổng hợp ${tables.length > 1 ? `(${ti + 1})` : ''}`.trim(), rows: tables[ti].rows });
+      }
+    }
+
+    slides.push({ type: 'end', title: 'TRÂN TRỌNG CẢM ƠN!', subtitle: docTitle });
+
+    fs.writeFileSync(slidesJson, JSON.stringify({ theme, transition, animate: !!animate, slides }), 'utf8');
+
+    // Bước 3: Dùng PowerPoint COM dựng file .pptx hoàn chỉnh có chuyển cảnh & hiệu ứng
+    const psPpt = `
+      $ErrorActionPreference = 'Stop'
+      $cfg = [System.IO.File]::ReadAllText($env:QLVB_SLIDES, [System.Text.Encoding]::UTF8) | ConvertFrom-Json
+      $outP = $env:QLVB_OUT
+
+      # Bảng màu RGB (PowerPoint dùng BGR integer: R + G*256 + B*65536)
+      function Rgb([int]$r, [int]$g, [int]$b) { return ($r + ($g * 256) + ($b * 65536)) }
+      if ($cfg.theme -eq 'green') {
+        $cPrimary = Rgb 20 83 45; $cAccent = Rgb 22 163 74; $cBg = Rgb 248 250 252; $cText = Rgb 15 23 42
+      } elseif ($cfg.theme -eq 'navy') {
+        $cPrimary = Rgb 15 23 42; $cAccent = Rgb 37 99 235; $cBg = Rgb 248 250 252; $cText = Rgb 15 23 42
+      } else {
+        $cPrimary = Rgb 153 27 27; $cAccent = Rgb 217 119 6; $cBg = Rgb 255 251 235; $cText = Rgb 30 41 59
+      }
+      $cWhite = Rgb 255 255 255
+
+      $transCode = 3849 # ppEffectFade
+      if ($cfg.transition -eq 'push') { $transCode = 3853 }
+      elseif ($cfg.transition -eq 'wipe') { $transCode = 3846 }
+
+      $ppt = $null; $pres = $null
+      try {
+        $ppt = New-Object -ComObject PowerPoint.Application
+        $pres = $ppt.Presentations.Add(-1)
+        $pres.PageSetup.SlideWidth = 960
+        $pres.PageSetup.SlideHeight = 540
+
+        $sNum = 0
+        foreach ($sd in $cfg.slides) {
+          $sNum++
+          $sl = $pres.Slides.Add($sNum, 12) # ppLayoutBlank = 12
+          $sl.FollowMasterBackground = 0
+          $sl.SlideShowTransition.EntryEffect = $transCode
+          $sl.SlideShowTransition.Duration = 0.6
+
+          if ($sd.type -eq 'cover' -or $sd.type -eq 'end') {
+            $sl.Background.Fill.ForeColor.RGB = $cPrimary
+            $bar = $sl.Shapes.AddShape(1, 0, 200, 960, 8)
+            $bar.Fill.ForeColor.RGB = $cAccent; $bar.Line.Visible = 0
+
+            $tbTitle = $sl.Shapes.AddTextbox(1, 70, 130, 820, 170)
+            $tbTitle.TextFrame.WordWrap = -1
+            $tbTitle.TextFrame.TextRange.Text = $sd.title
+            $tbTitle.TextFrame.TextRange.Font.Name = 'Times New Roman'
+            $tbTitle.TextFrame.TextRange.Font.Size = 36
+            $tbTitle.TextFrame.TextRange.Font.Bold = -1
+            $tbTitle.TextFrame.TextRange.Font.Color.RGB = $cWhite
+            $tbTitle.TextFrame.TextRange.ParagraphFormat.Alignment = 2
+
+            $tbSub = $sl.Shapes.AddTextbox(1, 90, 310, 780, 120)
+            $tbSub.TextFrame.WordWrap = -1
+            $tbSub.TextFrame.TextRange.Text = $sd.subtitle
+            $tbSub.TextFrame.TextRange.Font.Name = 'Times New Roman'
+            $tbSub.TextFrame.TextRange.Font.Size = 20
+            $tbSub.TextFrame.TextRange.Font.Italic = -1
+            $tbSub.TextFrame.TextRange.Font.Color.RGB = $cWhite
+            $tbSub.TextFrame.TextRange.ParagraphFormat.Alignment = 2
+          } else {
+            $sl.Background.Fill.ForeColor.RGB = $cBg
+            $hdr = $sl.Shapes.AddShape(1, 0, 0, 960, 76)
+            $hdr.Fill.ForeColor.RGB = $cPrimary; $hdr.Line.Visible = 0
+            $line = $sl.Shapes.AddShape(1, 0, 76, 960, 5)
+            $line.Fill.ForeColor.RGB = $cAccent; $line.Line.Visible = 0
+
+            $tbH = $sl.Shapes.AddTextbox(1, 36, 12, 888, 56)
+            $tbH.TextFrame.WordWrap = -1
+            $tbH.TextFrame.TextRange.Text = $sd.title
+            $tbH.TextFrame.TextRange.Font.Name = 'Times New Roman'
+            $tbH.TextFrame.TextRange.Font.Size = 24
+            $tbH.TextFrame.TextRange.Font.Bold = -1
+            $tbH.TextFrame.TextRange.Font.Color.RGB = $cWhite
+
+            if ($sd.type -eq 'table') {
+              $rCnt = $sd.rows.Count
+              $cCnt = $sd.rows[0].Count
+              $tSh = $sl.Shapes.AddTable($rCnt, $cCnt, 36, 100, 888, 390)
+              $tbl = $tSh.Table
+              for ($ri = 0; $ri -lt $rCnt; $ri++) {
+                for ($ci = 0; $ci -lt $cCnt; $ci++) {
+                  $cell = $tbl.Cell($ri + 1, $ci + 1)
+                  $cell.Shape.TextFrame.TextRange.Text = $sd.rows[$ri][$ci]
+                  $cell.Shape.TextFrame.TextRange.Font.Name = 'Times New Roman'
+                  $cell.Shape.TextFrame.TextRange.Font.Size = 14
+                  if ($ri -eq 0) {
+                    $cell.Shape.Fill.ForeColor.RGB = $cPrimary
+                    $cell.Shape.TextFrame.TextRange.Font.Color.RGB = $cWhite
+                    $cell.Shape.TextFrame.TextRange.Font.Bold = -1
+                  } else {
+                    $cell.Shape.Fill.ForeColor.RGB = $cWhite
+                    $cell.Shape.TextFrame.TextRange.Font.Color.RGB = $cText
+                  }
+                }
+              }
+              if ($cfg.animate) {
+                try { $sl.TimeLine.MainSequence.AddEffect($tSh, 10, 0, 1) | Out-Null } catch {}
+              }
+            } else {
+              $tbB = $sl.Shapes.AddTextbox(1, 44, 102, 872, 395)
+              $tbB.TextFrame.WordWrap = -1
+              $tbB.TextFrame.TextRange.Text = ($sd.items -join "\`r")
+              $tbB.TextFrame.TextRange.Font.Name = 'Times New Roman'
+              $tbB.TextFrame.TextRange.Font.Size = 20
+              $tbB.TextFrame.TextRange.Font.Color.RGB = $cText
+              $tbB.TextFrame.TextRange.ParagraphFormat.SpaceAfter = 12
+              $tbB.TextFrame.TextRange.ParagraphFormat.Bullet.Visible = -1
+              if ($cfg.animate) {
+                try { $sl.TimeLine.MainSequence.AddEffect($tbB, 10, 0, 1) | Out-Null } catch {}
+              }
+            }
+
+            $tbP = $sl.Shapes.AddTextbox(1, 860, 504, 70, 26)
+            $tbP.TextFrame.TextRange.Text = "$sNum"
+            $tbP.TextFrame.TextRange.Font.Size = 12
+            $tbP.TextFrame.TextRange.Font.Color.RGB = $cPrimary
+            $tbP.TextFrame.TextRange.ParagraphFormat.Alignment = 3
+          }
+        }
+        $pres.SaveAs($outP)
+      } finally {
+        if ($pres) { try { $pres.Close() } catch {} }
+        if ($ppt) { try { $ppt.Quit() } catch {} }
+      }
+    `;
+    await runWordPs(psPpt, { QLVB_SLIDES: slidesJson, QLVB_OUT: outPath }, 60000);
+    await shell.openPath(outPath);
+    return { ok: true, outPath, slideCount: slides.length };
+  } catch (err) {
+    return { ok: false, error: 'Không tạo được PowerPoint: ' + err.message };
+  } finally {
+    try { fs.unlinkSync(extractJson); } catch {}
+    try { fs.unlinkSync(slidesJson); } catch {}
+  }
 });

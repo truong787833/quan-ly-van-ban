@@ -832,6 +832,8 @@
     flex-shrink: 0;
   }
   .ft-word { background: #2563eb; }
+  .ft-doc { background: #0284c7; }
+  .ft-ppt { background: #ea580c; }
   .ft-pdf { background: #dc2626; }
   .ft-excel { background: #16a34a; }
   .ft-img { background: #9333ea; }
@@ -1321,15 +1323,17 @@
       </select>
       <select id="type-filter" class="filter-select" title="Lọc theo loại file">
         <option value="all">Mọi loại file</option>
-        <option value="pdf">PDF</option>
-        <option value="word">Word (.docx/.doc)</option>
+        <option value="pdf">PDF (.pdf)</option>
+        <option value="docx">Word mới (.docx)</option>
+        <option value="doc">Word cũ (.doc)</option>
+        <option value="ppt">PowerPoint (.pptx/.ppt)</option>
         <option value="excel">Excel (.xlsx/.xls/.csv)</option>
-        <option value="image">Ảnh</option>
+        <option value="image">Ảnh (.jpg/.png...)</option>
         <option value="txt">TXT</option>
         <option value="zip">ZIP</option>
       </select>
       <button class="btn-success" id="btn-top-upload">⬆ Tải lên</button>
-      <input type="file" id="file-upload-input" multiple accept=".pdf,.doc,.docx,.xls,.xlsx,.csv,.png,.jpg,.jpeg,.gif,.webp,.bmp,.txt,.md,.zip" hidden>
+      <input type="file" id="file-upload-input" multiple accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.csv,.png,.jpg,.jpeg,.gif,.webp,.bmp,.txt,.md,.zip" hidden>
     </div>
   </header>
 
@@ -1477,6 +1481,13 @@
               </div>
               <button class="btn-sm btn-primary" onclick="openExtraTool('doc2docx')">Mở ra</button>
             </div>
+            <div class="tool-card">
+              <div>
+                <div class="tool-card-title">8. Tạo PowerPoint tự động từ Word</div>
+                <div class="tool-card-desc">Tự đọc mục, bảng biểu từ file Word để tạo bài trình chiếu .pptx có chuyển cảnh &amp; hiệu ứng.</div>
+              </div>
+              <button class="btn-sm btn-primary" onclick="openExtraTool('word2pptx')">Mở ra</button>
+            </div>
           </div>
         </div>
       </section>
@@ -1489,6 +1500,7 @@
             <button class="btn-sm" id="btn-toggle-view">🗂 Bảng / Thẻ</button>
           </div>
         </div>
+        <div id="type-chips-bar" style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:10px;"></div>
         <div id="doc-list-container"></div>
       </section>
     </main>
@@ -1953,6 +1965,7 @@
   function getTypeGroup(ext) {
     if (ext === 'pdf') return 'pdf';
     if (ext === 'doc' || ext === 'docx') return 'word';
+    if (ext === 'ppt' || ext === 'pptx') return 'ppt';
     if (ext === 'xls' || ext === 'xlsx' || ext === 'csv') return 'excel';
     if (['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp'].includes(ext)) return 'image';
     if (ext === 'zip') return 'zip';
@@ -1960,13 +1973,23 @@
   }
 
   function getTypeBadge(typeGroup, ext) {
+    const e = (ext || '').toUpperCase();
+    if (typeGroup === 'word') {
+      return e === 'DOC'
+        ? { cls: 'ft-doc', label: 'DOC' }
+        : { cls: 'ft-word', label: 'DOCX' };
+    }
+    if (typeGroup === 'ppt') {
+      return { cls: 'ft-ppt', label: e === 'PPT' ? 'PPT' : 'PPTX' };
+    }
+    if (typeGroup === 'image') {
+      return { cls: 'ft-img', label: (e || 'ẢNH').slice(0, 4) };
+    }
     const map = {
-      word: { cls: 'ft-word', label: 'DOC' },
       pdf: { cls: 'ft-pdf', label: 'PDF' },
-      excel: { cls: 'ft-excel', label: 'XLS' },
-      image: { cls: 'ft-img', label: 'ẢNH' },
+      excel: { cls: 'ft-excel', label: (e || 'XLS').slice(0, 4) },
       zip: { cls: 'ft-zip', label: 'ZIP' },
-      txt: { cls: 'ft-txt', label: (ext || 'TXT').toUpperCase().slice(0, 3) }
+      txt: { cls: 'ft-txt', label: (e || 'TXT').slice(0, 3) }
     };
     return map[typeGroup] || map.txt;
   }
@@ -3749,7 +3772,10 @@
 
     const tFilter = $('type-filter').value;
     if (tFilter && tFilter !== 'all') {
-      list = list.filter(d => d.typeGroup === tFilter);
+      if (tFilter === 'docx') list = list.filter(d => (d.ext || '').toLowerCase() === 'docx');
+      else if (tFilter === 'doc') list = list.filter(d => (d.ext || '').toLowerCase() === 'doc');
+      else if (tFilter === 'ppt') list = list.filter(d => d.typeGroup === 'ppt' || ['ppt', 'pptx'].includes((d.ext || '').toLowerCase()));
+      else list = list.filter(d => d.typeGroup === tFilter);
     }
 
     const sortMode = $('sort-select').value;
@@ -3785,8 +3811,30 @@
     el.textContent = '🔒 Tất cả văn bản';
   }
 
+  function renderTypeChipsBar() {
+    const bar = $('type-chips-bar');
+    if (!bar) return;
+    if (state.docs.length === 0) { bar.innerHTML = ''; return; }
+    const cur = $('type-filter').value || 'all';
+    const defs = [
+      { key: 'all', label: 'Tất cả', cnt: state.docs.length },
+      { key: 'pdf', label: '📄 PDF', cnt: state.docs.filter(d => (d.ext || '').toLowerCase() === 'pdf').length },
+      { key: 'docx', label: '📘 DOCX', cnt: state.docs.filter(d => (d.ext || '').toLowerCase() === 'docx').length },
+      { key: 'doc', label: '📃 DOC cũ', cnt: state.docs.filter(d => (d.ext || '').toLowerCase() === 'doc').length },
+      { key: 'ppt', label: '📙 PPTX/PPT', cnt: state.docs.filter(d => ['ppt', 'pptx'].includes((d.ext || '').toLowerCase())).length },
+      { key: 'excel', label: '📗 XLSX/XLS', cnt: state.docs.filter(d => d.typeGroup === 'excel').length },
+      { key: 'image', label: '🖼 Ảnh/JPG', cnt: state.docs.filter(d => d.typeGroup === 'image').length }
+    ].filter(x => x.key === 'all' || x.cnt > 0);
+    bar.innerHTML = defs.map(x => `
+      <button class="cat-stat-chip" style="${cur === x.key ? 'background:var(--primary); color:#fff; border-color:var(--primary);' : ''}" onclick="$('type-filter').value='${x.key}'; renderDocList();">
+        ${x.label} (${x.cnt})
+      </button>
+    `).join('');
+  }
+
   function renderDocList() {
     updateBreadcrumb();
+    renderTypeChipsBar();
     const container = $('doc-list-container');
     const docs = getVisibleDocs();
 
@@ -3849,6 +3897,7 @@
           <button class="btn-xs" onclick="openOriginalById('${doc.id}')">📂 Mở file gốc</button>
           ${isElectron && !doc.missingOriginal ? `<button class="btn-xs" onclick="showDocFolder('${doc.id}')" title="Mở thư mục chứa file &amp; chép đường dẫn">📁 Thư mục</button>` : ''}
           ${isElectron && !doc.missingOriginal && (doc.ext === 'doc' || doc.ext === 'docx') ? `<button class="btn-xs" onclick="quickFormatNd30('${doc.id}')" title="Chuẩn hóa nhanh theo NĐ 30/2020/NĐ-CP">📐 NĐ 30</button>` : ''}
+          ${isElectron && !doc.missingOriginal && (doc.ext === 'doc' || doc.ext === 'docx') ? `<button class="btn-xs" onclick="openExtraTool('word2pptx', '${doc.id}')" title="Tạo bài trình chiếu PowerPoint tự động từ văn bản này">📽️ Tạo PPTX</button>` : ''}
           <button class="btn-xs" onclick="openEditDoc('${doc.id}', true)">📝 ${doc.note ? 'Sửa ghi chú' : 'Thêm ghi chú'}</button>
           <button class="btn-xs" onclick="openEditDoc('${doc.id}', false)">✏ Sửa</button>
           <button class="btn-xs btn-danger" onclick="deleteDocById('${doc.id}')">🗑 Xóa</button>
@@ -4287,6 +4336,20 @@
         return;
       }
 
+      if ((ext === 'ppt' || ext === 'pptx') && isElectron && window.pdfjsLib && window.ElectronBridge.convertPptForPreview) {
+        const fullP = doc.fullPath || [doc.rootFolder || state.nativeRootPath, ...getDocPathParts(doc), doc.name].join('\\');
+        stage.innerHTML = '<div style="color:#fff; font-weight:700;">Đang dùng Microsoft PowerPoint dựng bản xem trước từng slide...</div>';
+        const conv = await window.ElectronBridge.convertPptForPreview(fullP);
+        if (conv && conv.ok && conv.data) {
+          stage.innerHTML = '';
+          const ab = conv.data.buffer.slice(conv.data.byteOffset, conv.data.byteOffset + conv.data.byteLength);
+          await renderPdfBufferToStage(ab);
+          return;
+        }
+        stage.innerHTML = '<div style="color:#fff; font-weight:700;">Không mở xem trước PowerPoint được (cần cài Microsoft PowerPoint trên máy). Hãy bấm "Mở file gốc".</div>';
+        return;
+      }
+
       // Trong .exe: ưu tiên dùng chính Microsoft Word xuất PDF tạm để xem chuẩn 100.00% y hệt Word gốc (cả .doc và .docx)
       if ((ext === 'docx' || ext === 'doc') && isElectron && window.pdfjsLib && window.ElectronBridge.convertDocForPreview) {
         const fullP = doc.fullPath || [doc.rootFolder || state.nativeRootPath, ...getDocPathParts(doc), doc.name].join('\\');
@@ -4664,7 +4727,7 @@
   }
 
   // ==================== 6 CÔNG CỤ THÊM ====================
-  window.openExtraTool = async function(toolKey) {
+  window.openExtraTool = async function(toolKey, preselectedDocId) {
     const titleEl = $('extra-tool-title');
     const bodyEl = $('extra-tool-body');
 
@@ -5183,6 +5246,83 @@
               <button class="btn-xs btn-primary" onclick="closeModal('extra-tool-modal'); openPreview('${s.doc.id}')">Xem</button>
             </div>
           `).join('');
+      };
+    } else if (toolKey === 'word2pptx') {
+      titleEl.textContent = '8. Tạo bài trình chiếu PowerPoint (.pptx) tự động từ Word';
+      if (!isElectron || !state.nativeRootPath) {
+        bodyEl.innerHTML = '<p>Chức năng này chỉ chạy trên bản phần mềm <strong>.exe</strong> (có Microsoft Word &amp; PowerPoint trên máy).</p>';
+        openModal('extra-tool-modal');
+        return;
+      }
+      const wordDocs = state.docs.filter(d => (d.ext === 'docx' || d.ext === 'doc') && !d.missingOriginal);
+      if (wordDocs.length === 0) {
+        bodyEl.innerHTML = '<p>Chưa có văn bản Word (.docx/.doc) nào trong kho để tạo PowerPoint.</p>';
+        openModal('extra-tool-modal');
+        return;
+      }
+      bodyEl.innerHTML = `
+        <div class="upload-fields-grid">
+          <div class="field-group" style="grid-column:1 / -1;">
+            <label>Chọn file Word nguồn (.docx / .doc)</label>
+            <select id="w2p-doc-select">
+              ${wordDocs.map(d => `<option value="${d.id}" ${d.id === preselectedDocId ? 'selected' : ''}>${escapeHtml(d.name)} (${escapeHtml(d.category)})</option>`).join('')}
+            </select>
+          </div>
+          <div class="field-group">
+            <label>Tông màu Slide</label>
+            <select id="w2p-theme">
+              <option value="red-gold">Trang trọng Đỏ – Vàng (Hội nghị/Báo cáo)</option>
+              <option value="green">Xanh Công vụ / Quân đội</option>
+              <option value="navy">Xanh Navy Hiện đại</option>
+            </select>
+          </div>
+          <div class="field-group">
+            <label>Chuyển cảnh giữa các Slide</label>
+            <select id="w2p-trans">
+              <option value="fade">Mờ dần mượt (Fade)</option>
+              <option value="push">Trượt ngang (Push)</option>
+              <option value="wipe">Quét (Wipe)</option>
+            </select>
+          </div>
+          <div class="field-group">
+            <label>Hiệu ứng xuất hiện chữ</label>
+            <select id="w2p-anim">
+              <option value="1">Có — Tự hiện từng ý khi bấm chuột</option>
+              <option value="0">Không — Hiện luôn toàn trang</option>
+            </select>
+          </div>
+        </div>
+        <div style="display:flex; justify-content:flex-end; margin-top:10px;">
+          <button class="btn-primary" id="btn-w2p-run">📽️ Tạo PowerPoint (.pptx) &amp; Mở trình chiếu</button>
+        </div>
+      `;
+      $('btn-w2p-run').onclick = async () => {
+        const doc = state.docs.find(d => d.id === $('w2p-doc-select').value);
+        if (!doc) return;
+        const btn = $('btn-w2p-run');
+        const oldTxt = btn.innerHTML;
+        btn.disabled = true;
+        btn.innerHTML = '⏳ Đang đọc Word &amp; dựng Slide PowerPoint...';
+        try {
+          const fullP = doc.fullPath || [doc.rootFolder || state.nativeRootPath, ...getDocPathParts(doc), doc.name].join('\\');
+          showToast('Đang tạo bài trình chiếu PowerPoint...');
+          const res = await window.ElectronBridge.wordToPptx({
+            fullPath: fullP,
+            theme: $('w2p-theme').value,
+            transition: $('w2p-trans').value,
+            animate: $('w2p-anim').value === '1'
+          });
+          if (!res.ok) {
+            showNiceAlert('Không tạo được PowerPoint', `<p>${escapeHtml(res.error)}</p>`);
+            return;
+          }
+          await rescanFolder(true);
+          closeModal('extra-tool-modal');
+          const outName = (res.outPath || '').split(/[\\/]/).pop();
+          showToast(`✔ Đã tạo xong ${res.slideCount} slide (${outName}) & đang mở PowerPoint!`);
+        } finally {
+          if (btn) { btn.disabled = false; btn.innerHTML = oldTxt; }
+        }
       };
     }
 

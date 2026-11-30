@@ -1,6 +1,6 @@
 {
-  "version": "1.3.8",
+  "version": "1.4.0",
   "releaseDate": "2026-11-30",
-  "notes": "v1.3.8: Sửa dứt điểm lỗi Lưu đè file gốc khi Chuẩn hóa NĐ 30 (xuất ra file tạm rồi đóng Word mới chép đè, tránh lỗi cấp phép SaveAs2 trên chính file đang mở).",
+  "notes": "v1.4.0: Xem trước PowerPoint (.ppt/.pptx) từng slide; tách riêng bộ lọc & nhãn màu PDF/DOCX/DOC/PPTX/XLSX/JPG; tạo tự động PowerPoint (.pptx) từ Word có đủ mục, bảng, chuyển cảnh và hiệu ứng.",
   "otaUrl": "https://github.com/truong787833/quan-ly-van-ban/releases/latest/download/latest_ota_package.zip"
 }

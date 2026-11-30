@@ -15,6 +15,10 @@
   - `SafeStorage` wrapper + in-memory fallback + Watchdog chống kẹt màn che.
 
 ## 2. Nhật ký câu lệnh & Quyết định của người dùng
+- **Bản v1.4.0 — Xem trước PowerPoint, tách riêng loại file & tạo PowerPoint tự động từ Word (30/11/2026)**:
+  - Hỗ trợ xem trước `.ppt`/`.pptx` từng slide sắc nét qua PowerPoint COM → PDF (`convert-ppt-for-preview`).
+  - Tách riêng bộ lọc & chip lọc nhanh có đếm số lượng (`PDF`, `DOCX`, `DOC`, `PPTX/PPT`, `XLSX/XLS`, `JPG/Ảnh`) và nhãn màu riêng từng đuôi file (`DOCX`, `DOC`, `PPTX`, `PDF`, `XLS`, `JPG`).
+  - Thêm tính năng `📽️ Tạo PPTX` (trên thẻ văn bản & Công cụ #8): tự đọc mục `I.`, `1.`, đoạn văn & bảng biểu từ file Word để dựng bộ slide `.pptx` 16:9 theo tông màu, có chuyển cảnh (Fade/Push/Wipe) và hiệu ứng chữ từng ý.
 - **Bản v1.3.8 — Sửa dứt điểm Lưu đè file gốc khi Chuẩn hóa NĐ 30 (30/11/2026)**:
   - Trong `format-nd30-word` (`main.js`), khi chọn `Lưu đè file gốc`, Word mở file chỉ đọc, xuất ra file tạm trong `os.tmpdir()`, đóng Word hoàn toàn rồi mới `fs.copyFileSync` đè lại file gốc — khắc phục 100% lỗi `SaveAs2` bị từ chối cấp phép trên chính file đang mở.
 - **Bản v1.3.7 — Sửa triệt để regex Chuẩn hóa NĐ 30 & test thành công trên file thật (30/11/2026)**:
