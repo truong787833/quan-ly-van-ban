@@ -4793,32 +4793,44 @@
       });
 
       $('btn-nd30-generate').onclick = async () => {
-        const kind = $('nd30-kind').value;
-        const cat = $('nd30-cat').value || 'Khác';
-        const titleText = $('nd30-title').value.trim() || `${kind} mới`;
-        const safeName = sanitizeFolderName(titleText).slice(0, 60) + '.docx';
-        const todayIso = toISODate(new Date());
-        const relParts = [sanitizeFolderName(cat), getMonthFolderFromISO(todayIso)];
-        showToast('Đang tạo văn bản mẫu chuẩn NĐ 30...');
-        const res = await window.ElectronBridge.createNd30Template({
-          rootPath: state.nativeRootPath,
-          relParts,
-          fileName: safeName,
-          kind,
-          parentOrg: $('nd30-parent').value.trim(),
-          orgName: $('nd30-org').value.trim(),
-          docNum: $('nd30-num').value.trim(),
-          placeDate: $('nd30-date').value.trim(),
-          titleText,
-          aiBodyText: $('nd30-ai-body').value
-        });
-        if (!res.ok) {
-          showNiceAlert('Lỗi tạo văn bản', `<p>${escapeHtml(res.error)}</p>`);
-          return;
+        const genBtn = $('btn-nd30-generate');
+        const oldBtnHtml = genBtn.innerHTML;
+        genBtn.disabled = true;
+        genBtn.innerHTML = '⏳ Đang tạo file Word chuẩn NĐ 30...';
+        try {
+          const kind = $('nd30-kind').value;
+          const cat = $('nd30-cat').value || 'Khác';
+          const titleText = $('nd30-title').value.trim() || `${kind} mới`;
+          const safeName = sanitizeFolderName(titleText).slice(0, 60) + '.docx';
+          const todayIso = toISODate(new Date());
+          const relParts = [sanitizeFolderName(cat), getMonthFolderFromISO(todayIso)];
+          showToast('Đang tạo văn bản mẫu chuẩn NĐ 30...');
+          const res = await window.ElectronBridge.createNd30Template({
+            rootPath: state.nativeRootPath,
+            relParts,
+            fileName: safeName,
+            kind,
+            parentOrg: $('nd30-parent').value.trim(),
+            orgName: $('nd30-org').value.trim(),
+            docNum: $('nd30-num').value.trim(),
+            placeDate: $('nd30-date').value.trim(),
+            titleText,
+            aiBodyText: $('nd30-ai-body').value
+          });
+          if (!res.ok) {
+            showNiceAlert('Lỗi tạo văn bản', `<p>${escapeHtml(res.error)}</p>`);
+            return;
+          }
+          await rescanFolder(true);
+          closeModal('extra-tool-modal');
+          const outName = (res.outPath || safeName).split(/[\\/]/).pop();
+          showToast(`Đã tạo & mở file "${outName}" trong Microsoft Word!`);
+        } finally {
+          if (genBtn) {
+            genBtn.disabled = false;
+            genBtn.innerHTML = oldBtnHtml;
+          }
         }
-        await rescanFolder(true);
-        closeModal('extra-tool-modal');
-        showToast(`Đã tạo & mở file "${safeName}" trong Microsoft Word!`);
       };
     } else if (toolKey === 'doc2docx') {
       titleEl.textContent = '8. Chuyển đổi file .doc cũ sang .docx chuẩn (An toàn)';
@@ -4870,13 +4882,40 @@
             </label>
           `).join('')}
         </div>
+        <div id="doc2docx-progress-wrap" style="display:none; margin-top:6px;">
+          <div style="width:100%; height:10px; background:#e2e8f0; border-radius:999px; overflow:hidden;">
+            <div id="doc2docx-progress-fill" style="width:0%; height:100%; background:#2563eb; transition:width 0.2s;"></div>
+          </div>
+          <div id="doc2docx-progress-text" style="font-size:12px; color:#1e40af; font-weight:700; margin-top:4px;">0%</div>
+        </div>
         <div id="doc2docx-status" style="font-size:13px; font-weight:700;"></div>
       `;
+      if (window.ElectronBridge.onDoc2DocxProgress && !window._d2dProgressBound) {
+        window._d2dProgressBound = true;
+        window.ElectronBridge.onDoc2DocxProgress((p) => {
+          const wrap = $('doc2docx-progress-wrap');
+          const fill = $('doc2docx-progress-fill');
+          const txt = $('doc2docx-progress-text');
+          if (wrap && fill && txt) {
+            wrap.style.display = 'block';
+            fill.style.width = `${p.percent || 0}%`;
+            txt.textContent = `${p.percent || 0}% (${p.current}/${p.total}) — Đang xử lý: ${p.fileName || ''}`;
+          }
+        });
+      }
       $('btn-doc2docx-all').onclick = () => document.querySelectorAll('.d2d-chk').forEach(c => c.checked = true);
       $('btn-doc2docx-run').onclick = async () => {
         const ids = Array.from(document.querySelectorAll('.d2d-chk:checked')).map(c => c.dataset.id);
         if (ids.length === 0) return;
         $('btn-doc2docx-run').disabled = true;
+        const wrap = $('doc2docx-progress-wrap');
+        const fill = $('doc2docx-progress-fill');
+        const txt = $('doc2docx-progress-text');
+        if (wrap && fill && txt) {
+          wrap.style.display = 'block';
+          fill.style.width = '2%';
+          txt.textContent = `0% (0/${ids.length}) — Đang khởi động Microsoft Word...`;
+        }
         $('doc2docx-status').textContent = `Đang chuyển ${ids.length} file bằng Microsoft Word...`;
         const payload = ids.map(id => {
           const d = state.docs.find(x => x.id === id);

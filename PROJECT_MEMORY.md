@@ -15,6 +15,10 @@
   - `SafeStorage` wrapper + in-memory fallback + Watchdog chống kẹt màn che.
 
 ## 2. Nhật ký câu lệnh & Quyết định của người dùng
+- **Bản v1.3.0 — Thanh tiến trình % cho #8 & chống trùng file đang mở cho #7 (30/11/2026)**:
+  - Thêm kênh `doc2docx-progress` (`preload.js`, `main.js`) hiển thị thanh tiến trình `% (current/total)` theo thời gian thực khi chuyển `.doc → .docx`.
+  - Công cụ #7 tự đặt tên file theo tiêu đề AI (khi để trống Trích yếu) và tự thêm `_2, _3...` nếu trùng file đang mở trong Word để không bao giờ bị lỗi khóa file (`Word không thể lưu tệp này vì nó đang được mở ở đâu đó`).
+  - Xử lý `**chữ đậm**` bằng `boldSpans` trong JS thay cho Word Wildcard Find/Replace.
 - **Bản v1.2.9 — Nút Dọn mục mất gốc, sửa lỗi BOM JSON 126 file & làm sạch ###/** (30/11/2026)**:
   - Thêm nút `🧹 Dọn mục mất gốc (X)` trên thanh công cụ (tự hiện khi có thẻ báo đỏ) và tự dọn `.doc` mất gốc khi đã có `.docx` cùng tên trong `rescanFolder`.
   - Sửa lỗi `Unexpected token ' '` (UTF-8 BOM) khi PowerShell ghi kết quả JSON của `batch-convert-doc-to-docx` (`UTF8Encoding($false)` + strip `\uFEFF`).

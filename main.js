@@ -869,24 +869,43 @@ function parseAiTextToNd30(rawText, userKind, userTitle, userNum) {
       ln = '- ' + ln.slice(2).trim();
     }
 
+    const stripMdBold = (s) => {
+      const spans = [];
+      let out = '';
+      let pos = 0;
+      const re = /\*\*(.+?)\*\*/g;
+      let m;
+      while ((m = re.exec(s)) !== null) {
+        out += s.slice(pos, m.index);
+        const st = out.length;
+        out += m[1];
+        spans.push([st, m[1].length]);
+        pos = m.index + m[0].length;
+      }
+      out += s.slice(pos);
+      return { clean: out.replace(/\*\*/g, ''), spans };
+    };
+
     if (/^(I|II|III|IV|V|VI|VII|VIII|IX|X)+\.\s+/.test(ln) || isMdHeading) {
-      blocks.push({ type: 'h1', text: ln });
+      blocks.push({ type: 'h1', text: ln.replace(/\*\*/g, '') });
     } else if (/^\d+\.\s+/.test(ln)) {
-      blocks.push({ type: 'h2', text: ln });
+      blocks.push({ type: 'h2', text: ln.replace(/\*\*/g, '') });
     } else if (/^Kính gửi:/i.test(ln)) {
-      blocks.push({ type: 'h2', text: ln });
+      blocks.push({ type: 'h2', text: ln.replace(/\*\*/g, '') });
     } else if (/^[“"]/.test(ln)) {
-      blocks.push({ type: 'quote', text: ln });
+      blocks.push({ type: 'quote', text: ln.replace(/\*\*/g, '') });
     } else {
-      const colonIdx = ln.indexOf(':');
-      if (colonIdx > 3 && colonIdx < 65 && !/^https?:/i.test(ln) && !ln.startsWith('Chủ đề:') && ln.length > colonIdx + 12) {
+      const { clean, spans } = stripMdBold(ln);
+      const colonIdx = clean.indexOf(':');
+      if (colonIdx > 3 && colonIdx < 65 && !/^https?:/i.test(clean) && !clean.startsWith('Chủ đề:') && clean.length > colonIdx + 12) {
         blocks.push({
           type: 'lead_p',
-          lead: ln.slice(0, colonIdx + 1),
-          rest: ln.slice(colonIdx + 1)
+          lead: clean.slice(0, colonIdx + 1),
+          rest: clean.slice(colonIdx + 1),
+          spans
         });
       } else {
-        blocks.push({ type: 'p', text: ln });
+        blocks.push({ type: 'p', text: clean, spans });
       }
     }
     i++;
@@ -902,9 +921,22 @@ ipcMain.handle('create-nd30-template', async (_e, opts) => {
     if (!rootPath) return { ok: false, error: 'Chưa chọn thư mục lưu.' };
     const targetDir = path.join(rootPath, ...(relParts || []));
     fs.mkdirSync(targetDir, { recursive: true });
-    const outPath = path.join(targetDir, fileName);
 
     const parsed = parseAiTextToNd30(aiBodyText, kind, titleText, docNum);
+    let desiredName = fileName;
+    if (/^(CÔNG VĂN|BÁO CÁO|KẾ HOẠCH|TỜ TRÌNH|QUYẾT ĐỊNH)\s+mới\.docx$/i.test(desiredName) && parsed.subtitleLines.length > 0) {
+      const autoTitle = `${parsed.finalKind} - ${parsed.subtitleLines[0]}`.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 65);
+      if (autoTitle) desiredName = `${autoTitle}.docx`;
+    }
+    let outPath = path.join(targetDir, desiredName);
+    if (fs.existsSync(outPath)) {
+      const baseNoExt = path.basename(desiredName, '.docx');
+      let idx = 2;
+      while (fs.existsSync(outPath)) {
+        outPath = path.join(targetDir, `${baseNoExt}_${idx}.docx`);
+        idx++;
+      }
+    }
     const jsonPath = path.join(os.tmpdir(), `qlvb_nd30_${Date.now()}.json`);
     fs.writeFileSync(jsonPath, JSON.stringify(parsed), 'utf8');
 
@@ -1058,6 +1090,11 @@ ipcMain.handle('create-nd30-template', async (_e, opts) => {
               $pRng.ParagraphFormat.SpaceAfter = 6
               $leadEnd = $pRng.Start + $blk.lead.Length
               $doc.Range($pRng.Start, $leadEnd).Font.Bold = 1
+              if ($blk.spans) {
+                foreach ($sp in $blk.spans) {
+                  $doc.Range($pRng.Start + $sp[0], $pRng.Start + $sp[0] + $sp[1]).Font.Bold = 1
+                }
+              }
             } else {
               $pRng.Text = $blk.text
               $pRng.Font.Bold = 0
@@ -1065,6 +1102,11 @@ ipcMain.handle('create-nd30-template', async (_e, opts) => {
               $pRng.ParagraphFormat.FirstLineIndent = $word.CentimetersToPoints(1.27)
               $pRng.ParagraphFormat.SpaceBefore = 0
               $pRng.ParagraphFormat.SpaceAfter = 6
+              if ($blk.spans) {
+                foreach ($sp in $blk.spans) {
+                  $doc.Range($pRng.Start + $sp[0], $pRng.Start + $sp[0] + $sp[1]).Font.Bold = 1
+                }
+              }
             }
           }
 
@@ -1101,16 +1143,6 @@ ipcMain.handle('create-nd30-template', async (_e, opts) => {
             $fc2.Paragraphs.Item(2).Range.Font.Italic = 1
             $fc2.Paragraphs.Item(2).Range.Font.Size = 12
           }
-
-          # Chuyển toàn bộ **chữ đậm** của Markdown thành in đậm thật trong Word và xóa cặp **
-          $fnd = $doc.Content.Find
-          $fnd.ClearFormatting()
-          $fnd.Replacement.ClearFormatting()
-          $fnd.Text = '\\*\\*(*)\\*\\*'
-          $fnd.MatchWildcards = $true
-          $fnd.Replacement.Text = '\\1'
-          $fnd.Replacement.Font.Bold = 1
-          $fnd.Execute($null, $false, $false, $true, $false, $false, $true, 1, $true, '\\1', 2) | Out-Null
         }
 
         $doc.SaveAs2($outP, 16)
@@ -1170,15 +1202,21 @@ ipcMain.handle('batch-convert-doc-to-docx', async (_e, items) => {
 
   const ps = `
     $ErrorActionPreference = 'Stop'
+    [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
     $jobs = [System.IO.File]::ReadAllText($env:QLVB_D2D_IN, [System.Text.Encoding]::UTF8) | ConvertFrom-Json
     $outList = @()
     $word = $null
+    $total = $jobs.Count
+    $idx = 0
     try {
       $word = New-Object -ComObject Word.Application
       $word.Visible = $false
       $word.DisplayAlerts = 0
       $word.AutomationSecurity = 3
       foreach ($j in $jobs) {
+        $idx++
+        $fName = [System.IO.Path]::GetFileName($j.fullPath)
+        Write-Output ("PROGRESS:" + $idx + "|" + $total + "|" + $fName)
         $doc = $null
         try {
           $doc = $word.Documents.Open($j.fullPath, $false, $true)
@@ -1202,7 +1240,50 @@ ipcMain.handle('batch-convert-doc-to-docx', async (_e, items) => {
 
   try {
     const timeoutMs = Math.max(45000, jobs.length * 8000);
-    await runWordPs(ps, { QLVB_D2D_IN: jsonPath, QLVB_D2D_OUT: outJsonPath }, timeoutMs);
+    await new Promise((resolve, reject) => {
+      const { spawn } = require('child_process');
+      const psPath = path.join(os.tmpdir(), `qlvb_d2d_ps_${Date.now()}.ps1`);
+      fs.writeFileSync(psPath, '\uFEFF' + ps, 'utf8');
+      const child = spawn('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', psPath], {
+        env: { ...process.env, QLVB_D2D_IN: jsonPath, QLVB_D2D_OUT: outJsonPath },
+        windowsHide: true
+      });
+      let errBuf = '';
+      let lineBuf = '';
+      const timer = setTimeout(() => {
+        try { child.kill(); } catch {}
+        reject(new Error('Quá thời gian xử lý Word.'));
+      }, timeoutMs);
+      child.stdout.on('data', (chunk) => {
+        lineBuf += chunk.toString('utf8');
+        const parts = lineBuf.split(/\r?\n/);
+        lineBuf = parts.pop() || '';
+        for (const line of parts) {
+          if (line.startsWith('PROGRESS:')) {
+            const segs = line.slice(9).split('|');
+            const cur = parseInt(segs[0], 10) || 0;
+            const tot = parseInt(segs[1], 10) || 1;
+            const fName = segs.slice(2).join('|');
+            const pct = Math.min(100, Math.round((cur / tot) * 100));
+            if (mainWindow && !mainWindow.isDestroyed()) {
+              mainWindow.webContents.send('doc2docx-progress', { current: cur, total: tot, percent: pct, fileName: fName });
+            }
+          }
+        }
+      });
+      child.stderr.on('data', (c) => { errBuf += c.toString('utf8'); });
+      child.on('close', (code) => {
+        clearTimeout(timer);
+        try { fs.unlinkSync(psPath); } catch {}
+        if (code !== 0 && !fs.existsSync(outJsonPath)) reject(new Error(errBuf || `PowerShell exited ${code}`));
+        else resolve();
+      });
+      child.on('error', (e) => {
+        clearTimeout(timer);
+        try { fs.unlinkSync(psPath); } catch {}
+        reject(e);
+      });
+    });
     const rawOut = fs.existsSync(outJsonPath) ? fs.readFileSync(outJsonPath, 'utf8').replace(/^\uFEFF/, '').trim() : '[]';
     const psResults = rawOut ? JSON.parse(rawOut) : [];
     const map = new Map(psResults.map(r => [r.id, r]));

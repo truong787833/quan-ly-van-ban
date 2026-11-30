@@ -28,5 +28,6 @@ contextBridge.exposeInMainWorld('ElectronBridge', {
   formatNd30Word: (fullPath, overwrite) => ipcRenderer.invoke('format-nd30-word', fullPath, overwrite),
   createNd30Template: (opts) => ipcRenderer.invoke('create-nd30-template', opts),
   batchConvertDocToDocx: (items) => ipcRenderer.invoke('batch-convert-doc-to-docx', items),
+  onDoc2DocxProgress: (cb) => ipcRenderer.on('doc2docx-progress', (_e, data) => cb(data)),
   invalidatePreviewCache: (fullPath) => ipcRenderer.invoke('invalidate-preview-cache', fullPath)
 });
