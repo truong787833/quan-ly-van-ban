@@ -1,6 +1,6 @@
 {
-  "version": "1.3.5",
+  "version": "1.3.6",
   "releaseDate": "2026-11-30",
-  "notes": "v1.3.5: Sửa lỗi nút Mở bị xuống dòng; bỏ mục Đổi thứ tự trong Quản lý danh mục; gỡ bỏ Công cụ #1 (Deadline); sửa lỗi regex dấu ngoặc khi Chuẩn hóa NĐ 30.",
+  "notes": "v1.3.6: Sửa lỗi hộp thoại 'Tệp Đang Sử Dụng' khi Chuẩn hóa NĐ 30 (mở chỉ đọc khi tạo bản mới, báo rõ nếu file đang mở khi lưu đè) và làm sạch thông báo lỗi PowerShell CLIXML.",
   "otaUrl": "https://github.com/truong787833/quan-ly-van-ban/releases/latest/download/latest_ota_package.zip"
 }

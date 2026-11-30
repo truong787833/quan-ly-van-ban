@@ -585,8 +585,16 @@ function runWordPs(psScript, envVars = {}, timeoutMs = 45000) {
       timeout: timeoutMs,
       env: { ...process.env, ...envVars }
     }, (err, stdout, stderr) => {
-      if (err) reject(new Error(stderr || err.message));
-      else resolve(stdout || '');
+      if (err) {
+        const cleanErr = String(stderr || err.message || '')
+          .replace(/#< CLIXML[\s\S]*?<\/Objs>/g, '')
+          .replace(/<[^>]+>/g, ' ')
+          .replace(/\s+/g, ' ')
+          .trim();
+        reject(new Error(cleanErr || err.message));
+      } else {
+        resolve(stdout || '');
+      }
     });
   });
 }
@@ -615,17 +623,26 @@ ipcMain.handle('format-nd30-word', async (_e, fullPath, overwrite = false) => {
     const dir = path.dirname(fullPath);
     const base = path.basename(fullPath, ext);
     const outPath = overwrite ? fullPath : path.join(dir, `${base}_ChuanND30.docx`);
+    if (overwrite) {
+      try {
+        const fd = fs.openSync(fullPath, 'r+');
+        fs.closeSync(fd);
+      } catch (lockErr) {
+        return { ok: false, error: 'File đang được mở trong Microsoft Word. Vui lòng đóng file đó rồi bấm Chuẩn hóa lại (hoặc chọn "Tạo bản mới _ChuanND30.docx")!' };
+      }
+    }
 
     const ps = `
       $ErrorActionPreference = 'Stop'
       $inP = $env:QLVB_IN
       $outP = $env:QLVB_OUT
+      $ro = ($env:QLVB_RO -eq '1')
       $word = $null; $doc = $null
       try {
         $word = New-Object -ComObject Word.Application
         $word.Visible = $false
         $word.DisplayAlerts = 0
-        $doc = $word.Documents.Open($inP)
+        $doc = $word.Documents.Open($inP, $false, $ro)
         foreach ($sec in $doc.Sections) {
           $ps = $sec.PageSetup
           $ps.PaperSize = 7 # wdPaperA4
@@ -726,7 +743,7 @@ ipcMain.handle('format-nd30-word', async (_e, fullPath, overwrite = false) => {
         if ($word) { try { $word.Quit() } catch {} }
       }
     `;
-    await runWordPs(ps, { QLVB_IN: fullPath, QLVB_OUT: outPath }, 45000);
+    await runWordPs(ps, { QLVB_IN: fullPath, QLVB_OUT: outPath, QLVB_RO: overwrite ? '0' : '1' }, 45000);
     return { ok: true, outPath };
   } catch (err) {
     return { ok: false, error: 'Lỗi chuẩn hóa NĐ 30: ' + err.message };

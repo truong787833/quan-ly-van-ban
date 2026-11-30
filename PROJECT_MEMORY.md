@@ -15,6 +15,9 @@
   - `SafeStorage` wrapper + in-memory fallback + Watchdog chống kẹt màn che.
 
 ## 2. Nhật ký câu lệnh & Quyết định của người dùng
+- **Bản v1.3.6 — Sửa lỗi 'Tệp Đang Sử Dụng' & làm sạch thông báo lỗi NĐ 30 (30/11/2026)**:
+  - Mở file ở chế độ chỉ đọc (`ReadOnly = $true`) khi chọn `Tạo bản mới (_ChuanND30.docx)` để không bị Word bật hộp thoại khóa file; kiểm tra khóa trước khi lưu đè và báo rõ cho người dùng đóng file Word nếu đang mở.
+  - Làm sạch chuỗi `#< CLIXML` trong `runWordPs` (`main.js`) để thông báo lỗi luôn gọn, dễ đọc.
 - **Bản v1.3.5 — Sửa lỗi Chuẩn hóa NĐ 30, sửa nút Mở, bỏ Đổi thứ tự & gỡ Công cụ #1 (30/11/2026)**:
   - Sửa lỗi regex `\\(Ban hành kèm` trong `format-nd30-word` (`main.js`) gây lỗi `Not enough )'s` khi bấm Chuẩn hóa NĐ 30.
   - Thêm `white-space:nowrap; flex-shrink:0` cho nút `Mở` trong popover thư mục kết nối để không bị rớt chữ `M/ở`.
