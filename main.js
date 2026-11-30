@@ -586,12 +586,17 @@ function runWordPs(psScript, envVars = {}, timeoutMs = 45000) {
       env: { ...process.env, ...envVars }
     }, (err, stdout, stderr) => {
       if (err) {
-        const cleanErr = String(stderr || err.message || '')
-          .replace(/#< CLIXML[\s\S]*?<\/Objs>/g, '')
-          .replace(/<[^>]+>/g, ' ')
-          .replace(/\s+/g, ' ')
-          .trim();
-        reject(new Error(cleanErr || err.message));
+        const rawErr = String(stderr || err.message || '');
+        const errTags = [];
+        const reErr = /<S S="Error">([\s\S]*?)<\/S>/g;
+        let em;
+        while ((em = reErr.exec(rawErr)) !== null) {
+          errTags.push(em[1].replace(/_x000D__x000A_/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').trim());
+        }
+        const cleanErr = errTags.length > 0
+          ? errTags.slice(0, 3).join(' ')
+          : rawErr.replace(/#< CLIXML[\s\S]*?<\/Objs>/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+        reject(new Error(cleanErr || 'Lỗi chạy Microsoft Word COM.'));
       } else {
         resolve(stdout || '');
       }
@@ -659,7 +664,7 @@ ipcMain.handle('format-nd30-word', async (_e, fullPath, overwrite = false) => {
             if ([string]::IsNullOrWhiteSpace($txt)) { continue }
 
             # Xóa khoảng trắng / Tab thừa đầu dòng nếu người soạn trước đây đẩy tay bằng Space/Tab
-            if ($rawTxt -match '^[\s\t]+') {
+            if ($rawTxt -match '^[\\s\\t]+') {
               $cleanTxt = $txt
               $isBold = $p.Range.Font.Bold
               $isItalic = $p.Range.Font.Italic
@@ -686,7 +691,7 @@ ipcMain.handle('format-nd30-word', async (_e, fullPath, overwrite = false) => {
               $p.SpaceAfter = 2
             }
             # 2. Tiêu ngữ
-            elseif ($txt -match 'Độc lập\s*-\s*Tự do\s*-\s*Hạnh phúc') {
+            elseif ($txt -match 'Độc lập\\s*-\\s*Tự do\\s*-\\s*Hạnh phúc') {
               $p.Alignment = 1 # Center
               $p.Range.Font.Size = 14
               $p.Range.Font.Bold = 1
@@ -694,7 +699,7 @@ ipcMain.handle('format-nd30-word', async (_e, fullPath, overwrite = false) => {
               $p.SpaceAfter = 6
             }
             # 3. Địa danh, ngày tháng năm
-            elseif ($txt -match 'ngày\s+[\d\.]+\s+tháng\s+[\d\.]+\s+năm\s+\d{4}') {
+            elseif ($txt -match 'ngày\\s+[\\d\\.]+\\s+tháng\\s+[\\d\\.]+\\s+năm\\s+\\d{4}') {
               $p.Alignment = 2 # Right
               $p.Range.Font.Size = 14
               $p.Range.Font.Italic = 1
@@ -702,7 +707,7 @@ ipcMain.handle('format-nd30-word', async (_e, fullPath, overwrite = false) => {
               $p.SpaceAfter = 10
             }
             # 4. Tên loại / Tiêu đề văn bản (IN HOA toàn bộ và không bắt đầu bằng I./1.)
-            elseif (($txt -cmatch '^(BÁO CÁO|BẢN TỰ NHẬN XÉT|KẾ HOẠCH|TỜ TRÌNH|QUYẾT ĐỊNH|CÔNG VĂN|CHƯƠNG TRÌNH|THÔNG BÁO|GIẤY MỜI|BIÊN BẢN)') -or ($txt.Length -le 90 -and $txt -ceq $txt.ToUpper() -and $txt -match '[A-ZÀ-Ỹ]' -and $txt -notmatch '^(I|II|III|IV|V|VI|VII|VIII|IX|X)+\.')) {
+            elseif (($txt -cmatch '^(BÁO CÁO|BẢN TỰ NHẬN XÉT|KẾ HOẠCH|TỜ TRÌNH|QUYẾT ĐỊNH|CÔNG VĂN|CHƯƠNG TRÌNH|THÔNG BÁO|GIẤY MỜI|BIÊN BẢN)') -or ($txt.Length -le 90 -and $txt -ceq $txt.ToUpper() -and $txt -match '[A-ZÀ-Ỹ]' -and $txt -notmatch '^(I|II|III|IV|V|VI|VII|VIII|IX|X)+\\.')) {
               $p.Alignment = 1 # Center
               $p.Range.Font.Size = 14
               $p.Range.Font.Bold = 1
@@ -717,14 +722,14 @@ ipcMain.handle('format-nd30-word', async (_e, fullPath, overwrite = false) => {
               $p.SpaceAfter = 8
             }
             # 6. Mục La Mã lớn (I., II., III....)
-            elseif ($txt -match '^(I|II|III|IV|V|VI|VII|VIII|IX|X)+\.\s+') {
+            elseif ($txt -match '^(I|II|III|IV|V|VI|VII|VIII|IX|X)+\\.\\s+') {
               $p.Alignment = 0 # Left
               $p.Range.Font.Size = 14
               $p.Range.Font.Bold = 1
               $p.SpaceBefore = 6
             }
             # 7. Các dòng thông tin ngắn (1. Họ và tên, Cấp bậc, Chức vụ...)
-            elseif ($txt -match '^(\d+\.|Họ và tên|Cấp [Bb]ậc|Chức vụ|Đơn vị|Kính gửi)') {
+            elseif ($txt -match '^(\\d+\\.|Họ và tên|Cấp [Bb]ậc|Chức vụ|Đơn vị|Kính gửi)') {
               $p.Alignment = 0 # Left
               $p.Range.Font.Size = 14
               $p.FirstLineIndent = $word.CentimetersToPoints(1.27)

@@ -15,6 +15,10 @@
   - `SafeStorage` wrapper + in-memory fallback + Watchdog chống kẹt màn che.
 
 ## 2. Nhật ký câu lệnh & Quyết định của người dùng
+- **Bản v1.3.7 — Sửa triệt để regex Chuẩn hóa NĐ 30 & test thành công trên file thật (30/11/2026)**:
+  - Escape đầy đủ `\\s`, `\\t`, `\\d`, `\\.`, `\\(` trong `format-nd30-word` (`main.js`) để không bị JS template literal nuốt mất dấu `\`.
+  - Cập nhật `runWordPs` trích xuất đúng nội dung `<S S="Error">` trước khi lọc XML để không bao giờ hiện `#< CLIXML` trống.
+  - Đã chạy test trực tiếp trên `CÔNG VĂN mới.docx` ra file `test_fmt_ok.docx` (19.740 bytes) thành công 100%.
 - **Bản v1.3.6 — Sửa lỗi 'Tệp Đang Sử Dụng' & làm sạch thông báo lỗi NĐ 30 (30/11/2026)**:
   - Mở file ở chế độ chỉ đọc (`ReadOnly = $true`) khi chọn `Tạo bản mới (_ChuanND30.docx)` để không bị Word bật hộp thoại khóa file; kiểm tra khóa trước khi lưu đè và báo rõ cho người dùng đóng file Word nếu đang mở.
   - Làm sạch chuỗi `#< CLIXML` trong `runWordPs` (`main.js`) để thông báo lỗi luôn gọn, dễ đọc.
