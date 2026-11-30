@@ -15,13 +15,8 @@ function getOtaAppDir() {
   return path.join(app.getPath('userData'), 'ota_app');
 }
 
-function getAppVersion() {
+function getInstalledVersion() {
   try {
-    const otaVFile = path.join(getOtaAppDir(), 'version.json');
-    if (fs.existsSync(otaVFile)) {
-      const parsed = JSON.parse(fs.readFileSync(otaVFile, 'utf8'));
-      if (parsed && parsed.version) return String(parsed.version).trim();
-    }
     const vFile = path.join(__dirname, 'version.json');
     if (fs.existsSync(vFile)) {
       const parsed = JSON.parse(fs.readFileSync(vFile, 'utf8'));
@@ -29,6 +24,20 @@ function getAppVersion() {
     }
   } catch (e) {}
   return app.getVersion();
+}
+
+function getAppVersion() {
+  const baseVer = getInstalledVersion();
+  try {
+    const otaVFile = path.join(getOtaAppDir(), 'version.json');
+    if (fs.existsSync(otaVFile)) {
+      const parsed = JSON.parse(fs.readFileSync(otaVFile, 'utf8'));
+      if (parsed && parsed.version && compareSemver(parsed.version, baseVer) > 0) {
+        return String(parsed.version).trim();
+      }
+    }
+  } catch (e) {}
+  return baseVer;
 }
 
 function getOtaTempDir() {
@@ -73,7 +82,11 @@ function createWindow() {
   });
 
   const otaHtml = path.join(getOtaAppDir(), 'quan-ly-van-ban.html');
-  mainWindow.loadFile(fs.existsSync(otaHtml) ? otaHtml : path.join(__dirname, 'quan-ly-van-ban.html'));
+  const useOta = fs.existsSync(otaHtml) && (getAppVersion() !== getInstalledVersion());
+  if (!useOta && fs.existsSync(getOtaAppDir())) {
+    try { fs.rmSync(getOtaAppDir(), { recursive: true, force: true }); } catch (e) {}
+  }
+  mainWindow.loadFile(useOta ? otaHtml : path.join(__dirname, 'quan-ly-van-ban.html'));
 }
 
 app.whenReady().then(() => {
