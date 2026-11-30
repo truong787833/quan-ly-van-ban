@@ -402,7 +402,8 @@ ipcMain.handle('apply-ota-update', async (_e, zipUrl, newVersion) => {
     }
 
     setTimeout(() => {
-      app.relaunch();
+      const targetExe = process.env.PORTABLE_EXECUTABLE_FILE || process.execPath;
+      app.relaunch({ execPath: targetExe });
       app.exit(0);
     }, 500);
 
