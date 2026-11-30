@@ -2018,7 +2018,7 @@
       registers: state.registers,
       trainingPlan: state.trainingPlan
     };
-    const jsonStr = JSON.stringify(payload, null, 2);
+    const jsonStr = JSON.stringify(payload, (k, v) => (k && k.startsWith('_') ? undefined : v), 2);
     if (isElectron && state.nativeRootPath) {
       await window.ElectronBridge.writeIndex(state.nativeRootPath, INDEX_FILENAME, jsonStr);
       return;
@@ -2341,15 +2341,15 @@
     const byKey = new Map();
     const result = [];
     for (const d of state.docs) {
-      const pathKey = (d.fullPath ? d.fullPath.replace(/\\/g, '/') : [...getDocPathParts(d), d.name].join('/')).toLowerCase();
-      const nameSigKey = `${(d.name || '').toLowerCase()}::${d.size || 0}::${d.docDate || ''}`;
+      const normName = (d.name || '').normalize('NFC').replace(/\s+/g, ' ').trim().toLowerCase();
+      const pathKey = (d.fullPath ? d.fullPath.replace(/\\/g, '/') : [...getDocPathParts(d), normName].join('/')).normalize('NFC').toLowerCase();
+      const nameSigKey = `${normName}::${d.size || 0}::${d.docDate || ''}`;
       const existing = byKey.get(pathKey) || byKey.get(nameSigKey);
       if (!existing) {
         byKey.set(pathKey, d);
         byKey.set(nameSigKey, d);
         result.push(d);
       } else {
-        // Gộp thông tin hữu ích (ghi chú, sao, hạn chót, bản không mất file gốc) vào bản giữ lại
         if (!existing.note && d.note) existing.note = d.note;
         if (!existing.starred && d.starred) existing.starred = true;
         if (!existing.deadline && d.deadline) existing.deadline = d.deadline;
@@ -3296,36 +3296,68 @@
 
     if (qNorm) {
       list = list.filter(d => {
-        const nameNorm = normalizeText(d.name);
-        const nameFold = toFoldedSearchText(d.name);
-        const subNorm = normalizeText(d.subFolder || '');
-        const subFold = toFoldedSearchText(d.subFolder || '');
-        const textNorm = normalizeText(d.textContent || '');
-        const textFold = toFoldedSearchText(d.textContent || '');
-        const noteNorm = normalizeText(d.note || '');
-        const noteFold = toFoldedSearchText(d.note || '');
+        // Cache các chuỗi tìm kiếm 1 lần trên từng doc để gõ phím cực mượt, không lag
+        if (d._cName !== d.name) {
+          d._cName = d.name;
+          d._nameNorm = normalizeText(d.name);
+          d._nameFold = toFoldedSearchText(d.name);
+        }
+        if (d._cSub !== (d.subFolder || '')) {
+          d._cSub = d.subFolder || '';
+          d._subNorm = normalizeText(d._cSub);
+          d._subFold = toFoldedSearchText(d._cSub);
+        }
 
-        const matchName = nameNorm.includes(qNorm) || nameFold.includes(qFold) || subNorm.includes(qNorm) || subFold.includes(qFold);
-        const matchContent = textNorm.includes(qNorm) || textFold.includes(qFold);
-        const matchNote = noteNorm.includes(qNorm) || noteFold.includes(qFold);
+        const matchName = d._nameNorm.includes(qNorm) || d._nameFold.includes(qFold) || d._subNorm.includes(qNorm) || d._subFold.includes(qFold);
 
+        if (scope === 'name') {
+          if (!matchName) return false;
+          d._searchScore = d._nameNorm.includes(qNorm) ? 100 : (d._nameFold.includes(qFold) ? 80 : 40);
+          return true;
+        }
+
+        if (scope === 'note') {
+          if (d._cNote !== (d.note || '')) {
+            d._cNote = d.note || '';
+            d._noteNorm = normalizeText(d._cNote);
+            d._noteFold = toFoldedSearchText(d._cNote);
+          }
+          const matchNote = d._noteNorm.includes(qNorm) || d._noteFold.includes(qFold);
+          d._searchScore = matchNote ? 20 : 0;
+          return matchNote;
+        }
+
+        // Chỉ tính textNorm/textFold khi thực sự cần tìm trong nội dung
+        if (d._cTextLen !== (d.textContent || '').length) {
+          d._cTextLen = (d.textContent || '').length;
+          d._textNorm = normalizeText(d.textContent || '');
+          d._textFold = toFoldedSearchText(d.textContent || '');
+        }
+        const matchContent = d._textNorm.includes(qNorm) || d._textFold.includes(qFold);
+
+        if (scope === 'content') {
+          d._searchScore = matchContent ? 10 : 0;
+          return matchContent;
+        }
+
+        // scope === 'all' (ưu tiên tên)
+        if (d._cNote !== (d.note || '')) {
+          d._cNote = d.note || '';
+          d._noteNorm = normalizeText(d._cNote);
+          d._noteFold = toFoldedSearchText(d._cNote);
+        }
+        const matchNote = d._noteNorm.includes(qNorm) || d._noteFold.includes(qFold);
         let score = 0;
-        if (nameNorm.includes(qNorm)) score += 100;
-        else if (nameFold.includes(qFold)) score += 80;
-        if (subNorm.includes(qNorm) || subFold.includes(qFold)) score += 40;
-        if (noteNorm.includes(qNorm) || noteFold.includes(qFold)) score += 20;
+        if (d._nameNorm.includes(qNorm)) score += 100;
+        else if (d._nameFold.includes(qFold)) score += 80;
+        if (d._subNorm.includes(qNorm) || d._subFold.includes(qFold)) score += 40;
+        if (matchNote) score += 20;
         if (matchContent) score += 10;
-
         d._searchScore = score;
-        d._matchKind = matchName ? 'name' : (matchNote ? 'note' : 'content');
-
-        if (scope === 'name') return matchName;
-        if (scope === 'content') return matchContent;
-        if (scope === 'note') return matchNote;
-        return matchName || matchContent || matchNote;
+        return score > 0;
       });
     } else {
-      list.forEach(d => { d._searchScore = 0; d._matchKind = ''; });
+      list.forEach(d => { d._searchScore = 0; });
     }
 
     const mFilter = $('month-filter').value;
@@ -4412,7 +4444,11 @@
   // ==================== GẮN SỰ KIỆN & KHỞI TẠO ====================
   $('btn-connect-folder').addEventListener('click', connectFolder);
   $('btn-rescan-folder').addEventListener('click', () => rescanFolder(false));
-  $('search-input').addEventListener('input', renderDocList);
+  let searchDebounceTimer = null;
+  $('search-input').addEventListener('input', () => {
+    clearTimeout(searchDebounceTimer);
+    searchDebounceTimer = setTimeout(renderDocList, 160);
+  });
   $('search-scope').addEventListener('change', renderDocList);
   $('sort-select').addEventListener('change', renderDocList);
   $('month-filter').addEventListener('change', renderDocList);
