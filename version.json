@@ -1,6 +1,6 @@
 {
-  "version": "1.0.6",
+  "version": "1.0.7",
   "releaseDate": "2026-11-30",
-  "notes": "v1.0.6: Tích hợp kích hoạt bản quyền theo máy (tương thích delicate-blini-4949e6.netlify.app), kèm bản cài đặt Setup.exe và hướng dẫn sử dụng.",
+  "notes": "v1.0.7: Cập nhật Logo QLVB mới sắc nét (bo tròn nền trong suốt chuẩn Windows).",
   "otaUrl": "https://github.com/truong787833/quan-ly-van-ban/releases/latest/download/latest_ota_package.zip"
 }
