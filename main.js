@@ -4,6 +4,7 @@ const fs = require('fs');
 const https = require('https');
 const http = require('http');
 const AdmZip = require('adm-zip');
+const os = require('os');
 
 let mainWindow = null;
 let activeWatcher = null;

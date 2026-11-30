@@ -15,6 +15,9 @@
   - `SafeStorage` wrapper + in-memory fallback + Watchdog chống kẹt màn che.
 
 ## 2. Nhật ký câu lệnh & Quyết định của người dùng
+- **Bản v1.2.8 — Sửa lỗi `os is not defined` ở Công cụ #7 & #8 (30/11/2026)**:
+  - Thêm `const os = require('os');` ở đầu `main.js` để `os.tmpdir()` hoạt động trong cả `create-nd30-template` (#7) lẫn `batch-convert-doc-to-docx` (#8).
+  - Đã chạy test end-to-end tạo thật file `test_v128.docx` (15.653 bytes) từ văn bản Gemini dán vào qua Word COM thành công 100%.
 - **Bản v1.2.7 — Sửa triệt để Công cụ #8 chuyển `.doc` -> `.docx` hàng loạt (30/11/2026)**:
   - `scan-folder` trong `main.js` bỏ qua thư mục `_Backup_DOC` (và `quan-ly-van-ban.html` tự lọc bỏ bản ghi `_Backup_DOC` cũ) để file `.doc` đã chuyển không bị quét lại và không bắt chuyển lại.
   - `batch-convert-doc-to-docx` mở **1 phiên Word duy nhất** chạy vòng lặp cho tất cả file đã chọn (tăng tốc gấp 10 lần khi chọn hàng trăm file), tự chống trùng tên trong `_Backup_DOC`, và báo lỗi rõ ràng nếu có file lỗi thay vì báo `0/1` màu xanh.

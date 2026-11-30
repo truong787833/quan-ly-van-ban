@@ -1,7 +1,7 @@
 {
   "name": "quan-ly-van-ban",
   "productName": "QUẢN LÝ VĂN BẢN",
-  "version": "1.2.7",
+  "version": "1.2.8",
   "description": "Phần mềm Quản Lý Văn Bản cá nhân chạy trên Windows với tìm kiếm thông minh, xem trước trung thực và cập nhật OTA qua GitHub.",
   "main": "main.js",
   "scripts": {
