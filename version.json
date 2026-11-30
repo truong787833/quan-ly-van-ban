@@ -1,6 +1,6 @@
 {
-  "version": "1.2.2",
+  "version": "1.2.3",
   "releaseDate": "2026-11-30",
-  "notes": "v1.2.2: Chuẩn hóa NĐ 30 thông minh — tự đọc nhận diện Quốc hiệu, Tiêu ngữ, Ngày tháng, Tiêu đề, Mục lớn và Thân bài để tự động căn giữa/phải/đều chuẩn 100%.",
+  "notes": "v1.2.3: Thêm ô Dán nội dung từ AI (ChatGPT/Gemini) vào Công cụ #7 để tự xóa ký tự Markdown (###, **) và xuất thẳng file Word chuẩn NĐ 30.",
   "otaUrl": "https://github.com/truong787833/quan-ly-van-ban/releases/latest/download/latest_ota_package.zip"
 }

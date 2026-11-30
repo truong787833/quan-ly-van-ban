@@ -708,10 +708,10 @@ ipcMain.handle('format-nd30-word', async (_e, fullPath, overwrite = false) => {
   }
 });
 
-// 2. Tạo nhanh văn bản mới từ mẫu chuẩn NĐ 30
+// 2. Tạo nhanh văn bản mới từ mẫu chuẩn NĐ 30 (hỗ trợ dán thẳng văn bản từ AI)
 ipcMain.handle('create-nd30-template', async (_e, opts) => {
   try {
-    const { rootPath, relParts, fileName, kind, parentOrg, orgName, docNum, placeDate, titleText } = opts || {};
+    const { rootPath, relParts, fileName, kind, parentOrg, orgName, docNum, placeDate, titleText, aiBodyText } = opts || {};
     if (!rootPath) return { ok: false, error: 'Chưa chọn thư mục lưu.' };
     const targetDir = path.join(rootPath, ...(relParts || []));
     fs.mkdirSync(targetDir, { recursive: true });
@@ -726,6 +726,7 @@ ipcMain.handle('create-nd30-template', async (_e, opts) => {
       $placeDate = $env:QLVB_DATE
       $kind = $env:QLVB_KIND
       $titleText = $env:QLVB_TITLE
+      $aiBody = $env:QLVB_AIBODY
 
       $word = $null; $doc = $null
       try {
@@ -781,12 +782,65 @@ ipcMain.handle('create-nd30-template', async (_e, opts) => {
         $endRng.ParagraphFormat.Alignment = 1
         $endRng.Font.Bold = 1
         $endRng.Font.Size = 14
-        $endRng.InsertParagraphAfter()
-        $bodyRng = $doc.Range($doc.Content.End - 1, $doc.Content.End - 1)
-        $bodyRng.Text = "Kính gửi: ....................................................\`n\`nNội dung văn bản..."
-        $bodyRng.ParagraphFormat.Alignment = 3
-        $bodyRng.Font.Bold = 0
-        $bodyRng.Font.Size = 14
+
+        if ([string]::IsNullOrWhiteSpace($aiBody)) {
+          $endRng.InsertParagraphAfter()
+          $bodyRng = $doc.Range($doc.Content.End - 1, $doc.Content.End - 1)
+          $bodyRng.Text = "Kính gửi: ....................................................\`n\`nNội dung văn bản..."
+          $bodyRng.ParagraphFormat.Alignment = 3
+          $bodyRng.Font.Bold = 0
+          $bodyRng.Font.Size = 14
+        } else {
+          $lines = $aiBody -split "\`r?\`n"
+          foreach ($rawLine in $lines) {
+            $ln = $rawLine.Trim()
+            if ([string]::IsNullOrWhiteSpace($ln)) { continue }
+            if ($ln -match '^[\-\*_]{3,}$') { continue }
+
+            $isHeading = $false
+            if ($ln -match '^#{1,6}\s+(.*)$') {
+              $ln = $Matches[1].Trim()
+              $isHeading = $true
+            }
+            if ($ln -match '^\*\s+(.*)$') {
+              $ln = '- ' + $Matches[1].Trim()
+            }
+            if ($ln -match '^(I|II|III|IV|V|VI|VII|VIII|IX|X)+\.\s+' -or $ln -match '^(Kính gửi|Nơi nhận):') {
+              $isHeading = $true
+            }
+
+            $pRng = $doc.Range($doc.Content.End - 1, $doc.Content.End - 1)
+            $pRng.InsertParagraphAfter()
+            $pRng.Collapse(0)
+            $pRng.Text = $ln
+            $pRng.Font.Name = 'Times New Roman'
+            $pRng.Font.Size = 14
+            $pRng.ParagraphFormat.SpaceBefore = 0
+            $pRng.ParagraphFormat.SpaceAfter = 6
+            $pRng.ParagraphFormat.LineSpacingRule = 5
+            $pRng.ParagraphFormat.LineSpacing = $word.LinesToPoints(1.15)
+
+            if ($isHeading) {
+              $pRng.Font.Bold = 1
+              $pRng.ParagraphFormat.Alignment = 0
+              $pRng.ParagraphFormat.FirstLineIndent = 0
+            } else {
+              $pRng.Font.Bold = 0
+              $pRng.ParagraphFormat.Alignment = 3
+              $pRng.ParagraphFormat.FirstLineIndent = $word.CentimetersToPoints(1.27)
+            }
+          }
+
+          # Chuyển toàn bộ **chữ đậm** của Markdown thành in đậm thật trong Word và xóa cặp **
+          $fnd = $doc.Content.Find
+          $fnd.ClearFormatting()
+          $fnd.Replacement.ClearFormatting()
+          $fnd.Text = '\*\*(*)\*\*'
+          $fnd.MatchWildcards = $true
+          $fnd.Replacement.Text = '\1'
+          $fnd.Replacement.Font.Bold = 1
+          $fnd.Execute($null, $false, $false, $true, $false, $false, $true, 1, $true, '\1', 2) | Out-Null
+        }
 
         $doc.SaveAs2($outP, 16)
       } finally {
@@ -801,8 +855,9 @@ ipcMain.handle('create-nd30-template', async (_e, opts) => {
       QLVB_NUM: docNum || '.../...',
       QLVB_DATE: placeDate || '..., ngày ... tháng ... năm 2026',
       QLVB_KIND: String(kind || 'CÔNG VĂN').toUpperCase(),
-      QLVB_TITLE: titleText || 'V/v ...'
-    }, 30000);
+      QLVB_TITLE: titleText || 'V/v ...',
+      QLVB_AIBODY: aiBodyText || ''
+    }, 45000);
 
     await shell.openPath(outPath);
     return { ok: true, outPath };

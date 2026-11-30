@@ -4651,6 +4651,10 @@
           <label>Trích yếu / Tiêu đề văn bản</label>
           <input type="text" id="nd30-title" placeholder="VD: Về việc báo cáo kết quả công tác tháng...">
         </div>
+        <div class="field-group" style="margin-top:8px;">
+          <label>Dán nội dung từ AI (ChatGPT / Gemini) vào đây — app tự xóa ###, biến **...** thành chữ đậm &amp; căn chuẩn NĐ 30 (tùy chọn):</label>
+          <textarea id="nd30-ai-body" rows="6" placeholder="Dán toàn bộ nội dung từ AI vào đây (hoặc để trống nếu chỉ muốn tạo khung mẫu)..."></textarea>
+        </div>
         <div style="display:flex; justify-content:flex-end; margin-top:8px;">
           <button class="btn-primary" id="btn-nd30-generate">📝 Tạo file Word chuẩn NĐ 30 &amp; Mở soạn</button>
         </div>
@@ -4672,7 +4676,8 @@
           orgName: $('nd30-org').value.trim(),
           docNum: $('nd30-num').value.trim(),
           placeDate: $('nd30-date').value.trim(),
-          titleText
+          titleText,
+          aiBodyText: $('nd30-ai-body').value
         });
         if (!res.ok) {
           showNiceAlert('Lỗi tạo văn bản', `<p>${escapeHtml(res.error)}</p>`);
