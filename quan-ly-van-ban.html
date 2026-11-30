@@ -3825,11 +3825,22 @@
       { key: 'excel', label: '📗 XLSX/XLS', cnt: state.docs.filter(d => d.typeGroup === 'excel').length },
       { key: 'image', label: '🖼 Ảnh/JPG', cnt: state.docs.filter(d => d.typeGroup === 'image').length }
     ].filter(x => x.key === 'all' || x.cnt > 0);
-    bar.innerHTML = defs.map(x => `
-      <button class="cat-stat-chip" style="${cur === x.key ? 'background:var(--primary); color:#fff; border-color:var(--primary);' : ''}" onclick="$('type-filter').value='${x.key}'; renderDocList();">
-        ${x.label} (${x.cnt})
-      </button>
-    `).join('');
+    bar.innerHTML = '';
+    defs.forEach(x => {
+      const btn = document.createElement('button');
+      btn.className = 'cat-stat-chip';
+      if (cur === x.key) {
+        btn.style.background = 'var(--primary)';
+        btn.style.color = '#fff';
+        btn.style.borderColor = 'var(--primary)';
+      }
+      btn.textContent = `${x.label} (${x.cnt})`;
+      btn.onclick = () => {
+        $('type-filter').value = x.key;
+        renderDocList();
+      };
+      bar.appendChild(btn);
+    });
   }
 
   function renderDocList() {

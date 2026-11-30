@@ -1,6 +1,6 @@
 {
-  "version": "1.4.1",
+  "version": "1.4.2",
   "releaseDate": "2026-11-30",
-  "notes": "v1.4.1: Sửa lỗi đăng ký trùng ipcMain.handle('word-to-pptx') trong main.js.",
+  "notes": "v1.4.2: Sửa nút lọc nhanh PDF/DOCX/DOC/PPTX/Ảnh bấm được ngay; nâng cấp đẹp trình tạo PowerPoint từ Word (bỏ đánh số 1. ▸ 1. trùng lặp, gộp slide cân đối hơn, in đậm tiêu đề mục con và thêm chân trang).",
   "otaUrl": "https://github.com/truong787833/quan-ly-van-ban/releases/latest/download/latest_ota_package.zip"
 }

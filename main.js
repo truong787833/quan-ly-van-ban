@@ -1507,14 +1507,14 @@ ipcMain.handle('word-to-pptx', async (_e, opts) => {
       let charCnt = 0;
       let part = 1;
       for (const b of curBullets) {
-        if ((chunk.length >= 5 || charCnt + b.length > 520) && chunk.length > 0) {
+        if ((chunk.length >= 7 || charCnt + b.text.length > 680) && chunk.length > 0) {
           slides.push({ type: 'bullets', title: part === 1 ? curTitle : `${curTitle} (tiếp)`, items: chunk });
           chunk = [];
           charCnt = 0;
           part++;
         }
         chunk.push(b);
-        charCnt += b.length;
+        charCnt += b.text.length;
       }
       if (chunk.length > 0) {
         slides.push({ type: 'bullets', title: part === 1 ? curTitle : `${curTitle} (tiếp)`, items: chunk });
@@ -1523,16 +1523,17 @@ ipcMain.handle('word-to-pptx', async (_e, opts) => {
     };
 
     for (const p of contentParas) {
-      const t = String(p.text || '').trim();
+      const t = String(p.text || '').replace(/\s+:/g, ':').trim();
       if (/^(I|II|III|IV|V|VI|VII|VIII|IX|X)+\.\s+/.test(t)) {
         flushBullets();
         curTitle = t;
       } else if (/^\d+\.\s+/.test(t) && t.length < 110) {
-        if (curBullets.length >= 3) flushBullets();
-        curBullets.push(`▸ ${t}`);
+        if (curBullets.length >= 5) flushBullets();
+        curBullets.push({ kind: 'sub', text: t });
       } else {
-        const clean = t.length > 260 ? (t.slice(0, 255).trim() + '...') : t;
-        curBullets.push(clean);
+        let clean = t.replace(/^[-+•*]\s+/, '').trim();
+        if (clean.length > 260) clean = clean.slice(0, 255).trim() + '...';
+        if (clean) curBullets.push({ kind: 'bullet', text: `• ${clean}` });
       }
     }
     flushBullets();
@@ -1545,7 +1546,7 @@ ipcMain.handle('word-to-pptx', async (_e, opts) => {
 
     slides.push({ type: 'end', title: 'TRÂN TRỌNG CẢM ƠN!', subtitle: docTitle });
 
-    fs.writeFileSync(slidesJson, JSON.stringify({ theme, transition, animate: !!animate, slides }), 'utf8');
+    fs.writeFileSync(slidesJson, JSON.stringify({ theme, transition, animate: !!animate, docTitle, slides }), 'utf8');
 
     // Bước 3: Dùng PowerPoint COM dựng file .pptx hoàn chỉnh có chuyển cảnh & hiệu ứng
     const psPpt = `
@@ -1556,11 +1557,11 @@ ipcMain.handle('word-to-pptx', async (_e, opts) => {
       # Bảng màu RGB (PowerPoint dùng BGR integer: R + G*256 + B*65536)
       function Rgb([int]$r, [int]$g, [int]$b) { return ($r + ($g * 256) + ($b * 65536)) }
       if ($cfg.theme -eq 'green') {
-        $cPrimary = Rgb 20 83 45; $cAccent = Rgb 22 163 74; $cBg = Rgb 248 250 252; $cText = Rgb 15 23 42
+        $cPrimary = Rgb 20 83 45; $cAccent = Rgb 22 163 74; $cBg = Rgb 248 250 252; $cText = Rgb 15 23 42; $cMuted = Rgb 100 116 139
       } elseif ($cfg.theme -eq 'navy') {
-        $cPrimary = Rgb 15 23 42; $cAccent = Rgb 37 99 235; $cBg = Rgb 248 250 252; $cText = Rgb 15 23 42
+        $cPrimary = Rgb 15 23 42; $cAccent = Rgb 37 99 235; $cBg = Rgb 248 250 252; $cText = Rgb 15 23 42; $cMuted = Rgb 100 116 139
       } else {
-        $cPrimary = Rgb 153 27 27; $cAccent = Rgb 217 119 6; $cBg = Rgb 255 251 235; $cText = Rgb 30 41 59
+        $cPrimary = Rgb 153 27 27; $cAccent = Rgb 217 119 6; $cBg = Rgb 255 251 235; $cText = Rgb 30 41 59; $cMuted = Rgb 120 113 108
       }
       $cWhite = Rgb 255 255 255
 
@@ -1575,6 +1576,7 @@ ipcMain.handle('word-to-pptx', async (_e, opts) => {
         $pres.PageSetup.SlideWidth = 960
         $pres.PageSetup.SlideHeight = 540
 
+        $totalSlides = $cfg.slides.Count
         $sNum = 0
         foreach ($sd in $cfg.slides) {
           $sNum++
@@ -1585,10 +1587,10 @@ ipcMain.handle('word-to-pptx', async (_e, opts) => {
 
           if ($sd.type -eq 'cover' -or $sd.type -eq 'end') {
             $sl.Background.Fill.ForeColor.RGB = $cPrimary
-            $bar = $sl.Shapes.AddShape(1, 0, 200, 960, 8)
+            $bar = $sl.Shapes.AddShape(1, 0, 215, 960, 7)
             $bar.Fill.ForeColor.RGB = $cAccent; $bar.Line.Visible = 0
 
-            $tbTitle = $sl.Shapes.AddTextbox(1, 70, 130, 820, 170)
+            $tbTitle = $sl.Shapes.AddTextbox(1, 70, 120, 820, 170)
             $tbTitle.TextFrame.WordWrap = -1
             $tbTitle.TextFrame.TextRange.Text = $sd.title
             $tbTitle.TextFrame.TextRange.Font.Name = 'Times New Roman'
@@ -1597,7 +1599,7 @@ ipcMain.handle('word-to-pptx', async (_e, opts) => {
             $tbTitle.TextFrame.TextRange.Font.Color.RGB = $cWhite
             $tbTitle.TextFrame.TextRange.ParagraphFormat.Alignment = 2
 
-            $tbSub = $sl.Shapes.AddTextbox(1, 90, 310, 780, 120)
+            $tbSub = $sl.Shapes.AddTextbox(1, 90, 295, 780, 130)
             $tbSub.TextFrame.WordWrap = -1
             $tbSub.TextFrame.TextRange.Text = $sd.subtitle
             $tbSub.TextFrame.TextRange.Font.Name = 'Times New Roman'
@@ -1612,7 +1614,7 @@ ipcMain.handle('word-to-pptx', async (_e, opts) => {
             $line = $sl.Shapes.AddShape(1, 0, 76, 960, 5)
             $line.Fill.ForeColor.RGB = $cAccent; $line.Line.Visible = 0
 
-            $tbH = $sl.Shapes.AddTextbox(1, 36, 12, 888, 56)
+            $tbH = $sl.Shapes.AddTextbox(1, 36, 14, 888, 54)
             $tbH.TextFrame.WordWrap = -1
             $tbH.TextFrame.TextRange.Text = $sd.title
             $tbH.TextFrame.TextRange.Font.Name = 'Times New Roman'
@@ -1645,22 +1647,53 @@ ipcMain.handle('word-to-pptx', async (_e, opts) => {
                 try { $sl.TimeLine.MainSequence.AddEffect($tSh, 10, 0, 1) | Out-Null } catch {}
               }
             } else {
-              $tbB = $sl.Shapes.AddTextbox(1, 44, 102, 872, 395)
+              $tbB = $sl.Shapes.AddTextbox(1, 44, 98, 872, 398)
               $tbB.TextFrame.WordWrap = -1
-              $tbB.TextFrame.TextRange.Text = ($sd.items -join "\`r")
+              $linesArr = @()
+              foreach ($it in $sd.items) { $linesArr += $it.text }
+              $tbB.TextFrame.TextRange.Text = ($linesArr -join "\`r")
+              $tbB.TextFrame.TextRange.ParagraphFormat.Bullet.Visible = 0
               $tbB.TextFrame.TextRange.Font.Name = 'Times New Roman'
-              $tbB.TextFrame.TextRange.Font.Size = 20
-              $tbB.TextFrame.TextRange.Font.Color.RGB = $cText
-              $tbB.TextFrame.TextRange.ParagraphFormat.SpaceAfter = 12
-              $tbB.TextFrame.TextRange.ParagraphFormat.Bullet.Visible = -1
+
+              $pi = 0
+              foreach ($it in $sd.items) {
+                $pi++
+                try {
+                  $pr = $tbB.TextFrame.TextRange.Paragraphs($pi)
+                  $pr.ParagraphFormat.Bullet.Visible = 0
+                  if ($it.kind -eq 'sub') {
+                    $pr.Font.Size = 21
+                    $pr.Font.Bold = -1
+                    $pr.Font.Color.RGB = $cPrimary
+                    $pr.ParagraphFormat.SpaceBefore = 8
+                    $pr.ParagraphFormat.SpaceAfter = 4
+                  } else {
+                    $pr.Font.Size = 18
+                    $pr.Font.Bold = 0
+                    $pr.Font.Color.RGB = $cText
+                    $pr.ParagraphFormat.SpaceBefore = 0
+                    $pr.ParagraphFormat.SpaceAfter = 8
+                  }
+                } catch {}
+              }
+
               if ($cfg.animate) {
                 try { $sl.TimeLine.MainSequence.AddEffect($tbB, 10, 0, 1) | Out-Null } catch {}
               }
             }
 
-            $tbP = $sl.Shapes.AddTextbox(1, 860, 504, 70, 26)
-            $tbP.TextFrame.TextRange.Text = "$sNum"
-            $tbP.TextFrame.TextRange.Font.Size = 12
+            $tbF = $sl.Shapes.AddTextbox(1, 36, 504, 760, 24)
+            $tbF.TextFrame.TextRange.Text = $cfg.docTitle
+            $tbF.TextFrame.TextRange.Font.Name = 'Times New Roman'
+            $tbF.TextFrame.TextRange.Font.Size = 11
+            $tbF.TextFrame.TextRange.Font.Italic = -1
+            $tbF.TextFrame.TextRange.Font.Color.RGB = $cMuted
+
+            $tbP = $sl.Shapes.AddTextbox(1, 820, 504, 104, 24)
+            $tbP.TextFrame.TextRange.Text = "Trang $sNum / $totalSlides"
+            $tbP.TextFrame.TextRange.Font.Name = 'Times New Roman'
+            $tbP.TextFrame.TextRange.Font.Size = 11
+            $tbP.TextFrame.TextRange.Font.Bold = -1
             $tbP.TextFrame.TextRange.Font.Color.RGB = $cPrimary
             $tbP.TextFrame.TextRange.ParagraphFormat.Alignment = 3
           }
