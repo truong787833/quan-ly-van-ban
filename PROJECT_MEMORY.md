@@ -15,6 +15,9 @@
   - `SafeStorage` wrapper + in-memory fallback + Watchdog chống kẹt màn che.
 
 ## 2. Nhật ký câu lệnh & Quyết định của người dùng
+- **Bản v1.2.5 — Bộ phân tích cấu trúc văn bản AI thông minh chuẩn NĐ 30 (30/11/2026)**:
+  - Thêm bộ đọc HTML khi dán (`paste` trên `#nd30-ai-body` trong `quan-ly-van-ban.html`) giữ nguyên bảng biểu, tiêu đề, đoạn văn từ Gemini/ChatGPT/Word.
+  - Thêm `parseAiTextToNd30` trong `main.js`: tự tách các đoạn/mục bị dính liền nhau, tự lọc bỏ Quốc hiệu/Tiêu ngữ trùng lặp từ bài AI, tự nhận diện tên loại & chủ đề văn bản, tự phân loại mục La Mã (`I.`), mục số (`1.`), trích dẫn (`“...”`), đầu ý có dấu `:` (in đậm phần trước `:`), bảng biểu, và tự dựng bảng 2 cột `Nơi nhận:` + `Chữ ký` chuẩn NĐ 30.
 - **Bản v1.2.4 — Sửa lỗi SyntaxError khi khởi động (30/11/2026)**:
   - Thay `` `r `` trong `main.js` (`format-nd30-word`) bằng `[char]13` và sửa escape `\\*\\*(*)\\*\\*` / `\\1` trong `create-nd30-template`, kiểm tra `node -c main.js` đạt 0 lỗi.
 - **Nâng cấp Xem trước Word (.docx/.doc) (30/11/2026)**:

@@ -708,6 +708,169 @@ ipcMain.handle('format-nd30-word', async (_e, fullPath, overwrite = false) => {
   }
 });
 
+// Bộ phân tích văn bản AI (hỗ trợ cả text chuẩn lẫn text bị dính dòng khi copy từ Gemini/Web)
+function parseAiTextToNd30(rawText, userKind, userTitle, userNum) {
+  const VN_UP = 'A-ZĐÀÁẢÃẠĂẮẰẲẴẶÂẤẦẨẪẬÈÉẺẼẸÊẾỀỂỄỆÌÍỈĨỊÒÓỎÕỌÔỐỒỔỖỘƠỚỜỞỠỢÙÚỦŨỤƯỨỪỬỮỰỲÝỶỸỴ';
+  const VN_LO = 'a-zàáảãạăắằẳẵặâấầẩẫậèéẻẽẹêếềểễệìíỉĩịòóỏõọôốồổỗộơớờởỡợùúủũụưứừửữựỳýỷỹỵ';
+
+  let text = String(rawText || '').replace(/\r\n/g, '\n').replace(/\u00a0/g, ' ').trim();
+  if (!text) {
+    return {
+      finalKind: String(userKind || 'CÔNG VĂN').toUpperCase(),
+      finalNum: userNum || '.../...',
+      subtitleLines: userTitle ? [userTitle] : [],
+      blocks: [],
+      recipients: [],
+      signerTitle: '',
+      signerNote: '',
+      signerName: ''
+    };
+  }
+
+  // 1. Tách các đoạn bị dính bằng 2+ dấu cách hoặc dính chữ thường -> Chữ Hoa / dấu : -> Chữ Hoa
+  text = text
+    .replace(/[ \t]{2,}/g, '\n')
+    .replace(new RegExp(`([${VN_LO}0-9\\)\\]\\;])([${VN_UP}\\[])`, 'g'), '$1\n$2')
+    .replace(new RegExp(`([:;])([${VN_UP}\\[])`, 'g'), (m, p1, p2, offset, str) => {
+      const before = str.slice(Math.max(0, offset - 12), offset);
+      if (/(http|https|Số|Chủ đề|Kính gửi|Nơi nhận|Lưu)$/i.test(before)) return m;
+      return `${p1}\n${p2}`;
+    })
+    .replace(/(CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM)/g, '\n$1\n')
+    .replace(/(Độc lập\s*[–-]\s*Tự do\s*[–-]\s*Hạnh phúc)/g, '\n$1\n')
+    .replace(/(\[?Địa danh\]?,\s*ngày\s+[^\n]*năm\s+\d{4})/gi, '\n$1\n')
+    .replace(/(BÁO CÁO(?:\s+CHUYÊN ĐỀ|\s+TỔNG KẾT|\s+KẾT QUẢ)?|KẾ HOẠCH|TỜ TRÌNH|QUYẾT ĐỊNH|THÔNG BÁO|CÔNG VĂN)(?=\s|[A-ZĐÀÁẢÃẠ]|$)/g, '\n$1\n')
+    .replace(/(Nơi nhận:)/g, '\n$1\n')
+    .replace(/(THỦ TRƯỞNG ĐƠN VỊ|\(Ký tên, đóng dấu\)|\[Họ và tên\])/g, '\n$1\n')
+    .replace(/(\s+)((?:I|II|III|IV|V|VI|VII|VIII|IX|X)+\.\s+)/g, '\n$2')
+    .replace(/(\s+)(\d+\.\s+[A-ZĐÀÁẢÃẠ])/g, '\n$2');
+
+  let rawLines = text.split('\n').map(l => l.trim()).filter(Boolean);
+
+  // 2. Lọc bỏ phần tiêu đề Quốc hiệu/Cơ quan trùng lặp ở đầu bài AI
+  let detectedNum = '';
+  let detectedKind = '';
+  const cleanedLines = [];
+  for (let i = 0; i < rawLines.length; i++) {
+    let ln = rawLines[i];
+    if (/^[-*_]{3,}$/.test(ln)) continue;
+    if (/^\[?TÊN CƠ QUAN/i.test(ln)) continue;
+    if (/^[-•\s]*(?:S|s)?ố:\s*/.test(ln) && i < 8) {
+      const mNum = ln.match(/ố:\s*(.+)$/i);
+      if (mNum && !detectedNum) detectedNum = mNum[1].trim();
+      continue;
+    }
+    if (/^CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM$/i.test(ln)) continue;
+    if (/^Độc lập\s*[–-]\s*Tự do\s*[–-]\s*Hạnh phúc$/i.test(ln)) continue;
+    if (/^\[?Địa danh\]?,\s*ngày\s+.*năm\s+\d{4}$/i.test(ln)) continue;
+    cleanedLines.push(ln);
+  }
+
+  // 3. Tách tên loại văn bản + trích yếu ở đầu nếu AI có sẵn
+  const subtitleLines = [];
+  let bodyStartIdx = 0;
+  if (cleanedLines.length > 0 && /^(BÁO CÁO(?:\s+CHUYÊN ĐỀ|\s+TỔNG KẾT|\s+KẾT QUẢ)?|KẾ HOẠCH|TỜ TRÌNH|QUYẾT ĐỊNH|THÔNG BÁO|CÔNG VĂN)$/i.test(cleanedLines[0])) {
+    detectedKind = cleanedLines[0].toUpperCase();
+    bodyStartIdx = 1;
+    while (bodyStartIdx < cleanedLines.length && bodyStartIdx <= 3) {
+      const cand = cleanedLines[bodyStartIdx];
+      if (/^(I|II|III|IV|V|Kính gửi|1\.|#{1,6}\s)/.test(cand) || cand.length > 160) break;
+      subtitleLines.push(cand.replace(/^#+\s*/, ''));
+      bodyStartIdx++;
+    }
+  }
+  const isDefaultTitle = !userTitle || userTitle === `${userKind} mới` || userTitle === 'V/v ...';
+  const finalKind = detectedKind || String(userKind || 'CÔNG VĂN').toUpperCase();
+  const finalSubtitles = (subtitleLines.length > 0 && isDefaultTitle)
+    ? subtitleLines
+    : (userTitle ? [userTitle] : subtitleLines);
+  const finalNum = (userNum && userNum !== '.../...') ? userNum : (detectedNum || userNum || '.../...');
+
+  // 4. Tách phần Nơi nhận & Chữ ký ở cuối
+  let bodyEndIdx = cleanedLines.length;
+  let recipients = [];
+  let signerTitle = '';
+  let signerNote = '';
+  let signerName = '';
+  for (let i = bodyStartIdx; i < cleanedLines.length; i++) {
+    if (/^Nơi nhận:/i.test(cleanedLines[i])) {
+      bodyEndIdx = i;
+      for (let j = i + 1; j < cleanedLines.length; j++) {
+        const fl = cleanedLines[j];
+        if (/^(THỦ TRƯỞNG ĐƠN VỊ|KT\.|TM\.|CHỦ TỊCH|GIÁM ĐỐC|ĐỒN TRƯỞNG)/i.test(fl)) {
+          signerTitle = fl;
+        } else if (/^\(Ký/i.test(fl)) {
+          signerNote = fl;
+        } else if (/^\[Họ và tên\]/i.test(fl)) {
+          signerName = fl;
+        } else if (signerTitle && !signerName) {
+          signerName = fl;
+        } else {
+          const item = fl.replace(/^[-•]\s*/, '').trim();
+          if (item) recipients.push('- ' + item);
+        }
+      }
+      break;
+    }
+  }
+
+  // 5. Phân loại từng khối nội dung thân bài
+  const blocks = [];
+  let i = bodyStartIdx;
+  while (i < bodyEndIdx) {
+    let ln = cleanedLines[i];
+
+    // Bảng Markdown | a | b |
+    if (/^\|.+\|$/.test(ln)) {
+      const tableRows = [];
+      while (i < bodyEndIdx && /^\|.+\|$/.test(cleanedLines[i])) {
+        const rowTxt = cleanedLines[i];
+        i++;
+        if (/^\|[\s:-]+\|$/.test(rowTxt.replace(/\|/g, '|').replace(/[^|\s:-]/g, ''))) {
+          if (/^\|(\s*:?-+:?\s*\|)+$/.test(rowTxt)) continue;
+        }
+        const cells = rowTxt.slice(1, -1).split('|').map(c => c.trim());
+        tableRows.push(cells);
+      }
+      if (tableRows.length > 0) blocks.push({ type: 'table', rows: tableRows });
+      continue;
+    }
+
+    let isMdHeading = false;
+    if (/^#{1,6}\s+/.test(ln)) {
+      ln = ln.replace(/^#{1,6}\s+/, '').trim();
+      isMdHeading = true;
+    }
+    if (/^\*\s+/.test(ln)) {
+      ln = '- ' + ln.slice(2).trim();
+    }
+
+    if (/^(I|II|III|IV|V|VI|VII|VIII|IX|X)+\.\s+/.test(ln) || isMdHeading) {
+      blocks.push({ type: 'h1', text: ln });
+    } else if (/^\d+\.\s+/.test(ln)) {
+      blocks.push({ type: 'h2', text: ln });
+    } else if (/^Kính gửi:/i.test(ln)) {
+      blocks.push({ type: 'h2', text: ln });
+    } else if (/^[“"]/.test(ln)) {
+      blocks.push({ type: 'quote', text: ln });
+    } else {
+      const colonIdx = ln.indexOf(':');
+      if (colonIdx > 3 && colonIdx < 65 && !/^https?:/i.test(ln) && !ln.startsWith('Chủ đề:') && ln.length > colonIdx + 12) {
+        blocks.push({
+          type: 'lead_p',
+          lead: ln.slice(0, colonIdx + 1),
+          rest: ln.slice(colonIdx + 1)
+        });
+      } else {
+        blocks.push({ type: 'p', text: ln });
+      }
+    }
+    i++;
+  }
+
+  return { finalKind, finalNum, subtitleLines: finalSubtitles, blocks, recipients, signerTitle, signerNote, signerName };
+}
+
 // 2. Tạo nhanh văn bản mới từ mẫu chuẩn NĐ 30 (hỗ trợ dán thẳng văn bản từ AI)
 ipcMain.handle('create-nd30-template', async (_e, opts) => {
   try {
@@ -717,16 +880,17 @@ ipcMain.handle('create-nd30-template', async (_e, opts) => {
     fs.mkdirSync(targetDir, { recursive: true });
     const outPath = path.join(targetDir, fileName);
 
+    const parsed = parseAiTextToNd30(aiBodyText, kind, titleText, docNum);
+    const jsonPath = path.join(os.tmpdir(), `qlvb_nd30_${Date.now()}.json`);
+    fs.writeFileSync(jsonPath, JSON.stringify(parsed), 'utf8');
+
     const ps = `
       $ErrorActionPreference = 'Stop'
       $outP = $env:QLVB_OUT
       $parentOrg = $env:QLVB_PARENT
       $orgName = $env:QLVB_ORG
-      $docNum = $env:QLVB_NUM
       $placeDate = $env:QLVB_DATE
-      $kind = $env:QLVB_KIND
-      $titleText = $env:QLVB_TITLE
-      $aiBody = $env:QLVB_AIBODY
+      $data = [System.IO.File]::ReadAllText($env:QLVB_JSON, [System.Text.Encoding]::UTF8) | ConvertFrom-Json
 
       $word = $null; $doc = $null
       try {
@@ -765,7 +929,7 @@ ipcMain.handle('create-nd30-template', async (_e, opts) => {
         $c12.Paragraphs.Item(2).Range.Font.Underline = 1
 
         $c21 = $tbl.Cell(2, 1).Range
-        $c21.Text = "Số: $docNum"
+        $c21.Text = "Số: " + $data.finalNum
         $c21.ParagraphFormat.Alignment = 1
         $c21.Font.Size = 13
 
@@ -775,60 +939,143 @@ ipcMain.handle('create-nd30-template', async (_e, opts) => {
         $c22.Font.Size = 13
         $c22.Font.Italic = 1
 
+        # Tên loại văn bản & Trích yếu
         $endRng = $doc.Range($doc.Content.End - 1, $doc.Content.End - 1)
         $endRng.InsertParagraphAfter()
         $endRng.Collapse(0)
-        $endRng.Text = "$kind\`n$titleText\`n"
+        $endRng.Text = $data.finalKind
         $endRng.ParagraphFormat.Alignment = 1
+        $endRng.ParagraphFormat.SpaceBefore = 8
+        $endRng.ParagraphFormat.SpaceAfter = 2
         $endRng.Font.Bold = 1
         $endRng.Font.Size = 14
 
-        if ([string]::IsNullOrWhiteSpace($aiBody)) {
-          $endRng.InsertParagraphAfter()
+        foreach ($sub in $data.subtitleLines) {
+          $subRng = $doc.Range($doc.Content.End - 1, $doc.Content.End - 1)
+          $subRng.InsertParagraphAfter()
+          $subRng.Collapse(0)
+          $subRng.Text = $sub
+          $subRng.ParagraphFormat.Alignment = 1
+          $subRng.ParagraphFormat.SpaceBefore = 0
+          $subRng.ParagraphFormat.SpaceAfter = 4
+          $subRng.Font.Bold = 1
+          $subRng.Font.Italic = $(if ($sub -match '^Chủ đề:') { 1 } else { 0 })
+          $subRng.Font.Size = 14
+        }
+
+        if ($data.blocks.Count -eq 0) {
           $bodyRng = $doc.Range($doc.Content.End - 1, $doc.Content.End - 1)
+          $bodyRng.InsertParagraphAfter()
+          $bodyRng.Collapse(0)
           $bodyRng.Text = "Kính gửi: ....................................................\`n\`nNội dung văn bản..."
           $bodyRng.ParagraphFormat.Alignment = 3
           $bodyRng.Font.Bold = 0
           $bodyRng.Font.Size = 14
         } else {
-          $lines = $aiBody -split "\`r?\`n"
-          foreach ($rawLine in $lines) {
-            $ln = $rawLine.Trim()
-            if ([string]::IsNullOrWhiteSpace($ln)) { continue }
-            if ($ln -match '^[\-\*_]{3,}$') { continue }
-
-            $isHeading = $false
-            if ($ln -match '^#{1,6}\s+(.*)$') {
-              $ln = $Matches[1].Trim()
-              $isHeading = $true
-            }
-            if ($ln -match '^\*\s+(.*)$') {
-              $ln = '- ' + $Matches[1].Trim()
-            }
-            if ($ln -match '^(I|II|III|IV|V|VI|VII|VIII|IX|X)+\.\s+' -or $ln -match '^(Kính gửi|Nơi nhận):') {
-              $isHeading = $true
+          foreach ($blk in $data.blocks) {
+            if ($blk.type -eq 'table') {
+              $rCount = $blk.rows.Count
+              $cCount = $blk.rows[0].Count
+              $tRng = $doc.Range($doc.Content.End - 1, $doc.Content.End - 1)
+              $tRng.InsertParagraphAfter()
+              $tRng.Collapse(0)
+              $wt = $doc.Tables.Add($tRng, $rCount, $cCount)
+              $wt.Borders.Enable = 1
+              for ($ri = 0; $ri -lt $rCount; $ri++) {
+                for ($ci = 0; $ci -lt $cCount; $ci++) {
+                  $cellRng = $wt.Cell($ri + 1, $ci + 1).Range
+                  $cellRng.Text = $blk.rows[$ri][$ci]
+                  $cellRng.Font.Name = 'Times New Roman'
+                  $cellRng.Font.Size = 13
+                  $cellRng.Font.Bold = $(if ($ri -eq 0) { 1 } else { 0 })
+                  $cellRng.ParagraphFormat.Alignment = $(if ($ri -eq 0) { 1 } else { 0 })
+                }
+              }
+              continue
             }
 
             $pRng = $doc.Range($doc.Content.End - 1, $doc.Content.End - 1)
             $pRng.InsertParagraphAfter()
             $pRng.Collapse(0)
-            $pRng.Text = $ln
             $pRng.Font.Name = 'Times New Roman'
             $pRng.Font.Size = 14
-            $pRng.ParagraphFormat.SpaceBefore = 0
-            $pRng.ParagraphFormat.SpaceAfter = 6
+            $pRng.Font.Italic = 0
             $pRng.ParagraphFormat.LineSpacingRule = 5
             $pRng.ParagraphFormat.LineSpacing = $word.LinesToPoints(1.15)
 
-            if ($isHeading) {
+            if ($blk.type -eq 'h1') {
+              $pRng.Text = $blk.text
               $pRng.Font.Bold = 1
               $pRng.ParagraphFormat.Alignment = 0
               $pRng.ParagraphFormat.FirstLineIndent = 0
-            } else {
+              $pRng.ParagraphFormat.SpaceBefore = 8
+              $pRng.ParagraphFormat.SpaceAfter = 4
+            } elseif ($blk.type -eq 'h2') {
+              $pRng.Text = $blk.text
+              $pRng.Font.Bold = 1
+              $pRng.ParagraphFormat.Alignment = 0
+              $pRng.ParagraphFormat.FirstLineIndent = $word.CentimetersToPoints(1.27)
+              $pRng.ParagraphFormat.SpaceBefore = 4
+              $pRng.ParagraphFormat.SpaceAfter = 4
+            } elseif ($blk.type -eq 'quote') {
+              $pRng.Text = $blk.text
+              $pRng.Font.Bold = 0
+              $pRng.Font.Italic = 1
+              $pRng.ParagraphFormat.Alignment = 3
+              $pRng.ParagraphFormat.FirstLineIndent = $word.CentimetersToPoints(1.27)
+              $pRng.ParagraphFormat.SpaceBefore = 0
+              $pRng.ParagraphFormat.SpaceAfter = 6
+            } elseif ($blk.type -eq 'lead_p') {
+              $pRng.Text = $blk.lead + $blk.rest
               $pRng.Font.Bold = 0
               $pRng.ParagraphFormat.Alignment = 3
               $pRng.ParagraphFormat.FirstLineIndent = $word.CentimetersToPoints(1.27)
+              $pRng.ParagraphFormat.SpaceBefore = 0
+              $pRng.ParagraphFormat.SpaceAfter = 6
+              $leadEnd = $pRng.Start + $blk.lead.Length
+              $doc.Range($pRng.Start, $leadEnd).Font.Bold = 1
+            } else {
+              $pRng.Text = $blk.text
+              $pRng.Font.Bold = 0
+              $pRng.ParagraphFormat.Alignment = 3
+              $pRng.ParagraphFormat.FirstLineIndent = $word.CentimetersToPoints(1.27)
+              $pRng.ParagraphFormat.SpaceBefore = 0
+              $pRng.ParagraphFormat.SpaceAfter = 6
             }
+          }
+
+          # Nơi nhận & Chữ ký chuẩn NĐ 30 (bảng 2 cột không viền)
+          if ($data.recipients.Count -gt 0 -or -not [string]::IsNullOrWhiteSpace($data.signerTitle)) {
+            $fRng = $doc.Range($doc.Content.End - 1, $doc.Content.End - 1)
+            $fRng.InsertParagraphAfter()
+            $fRng.Collapse(0)
+            $ft = $doc.Tables.Add($fRng, 1, 2)
+            $ft.Borders.Enable = 0
+            $ft.Columns.Item(1).Width = $word.MillimetersToPoints(82)
+            $ft.Columns.Item(2).Width = $word.MillimetersToPoints(83)
+
+            $fc1 = $ft.Cell(1, 1).Range
+            $recText = "Nơi nhận:\`n" + ($data.recipients -join "\`n")
+            $fc1.Text = $recText
+            $fc1.Font.Name = 'Times New Roman'
+            $fc1.Font.Size = 11
+            $fc1.ParagraphFormat.Alignment = 0
+            $fc1.Paragraphs.Item(1).Range.Font.Size = 12
+            $fc1.Paragraphs.Item(1).Range.Font.Bold = 1
+            $fc1.Paragraphs.Item(1).Range.Font.Italic = 1
+
+            $fc2 = $ft.Cell(1, 2).Range
+            $sTitle = if ($data.signerTitle) { $data.signerTitle } else { 'THỦ TRƯỞNG ĐƠN VỊ' }
+            $sNote = if ($data.signerNote) { $data.signerNote } else { '(Ký tên, đóng dấu)' }
+            $sName = if ($data.signerName) { $data.signerName } else { '' }
+            $fc2.Text = "$sTitle\`n$sNote\`n\`n\`n$sName"
+            $fc2.Font.Name = 'Times New Roman'
+            $fc2.Font.Size = 13
+            $fc2.Font.Bold = 1
+            $fc2.ParagraphFormat.Alignment = 1
+            $fc2.Paragraphs.Item(2).Range.Font.Bold = 0
+            $fc2.Paragraphs.Item(2).Range.Font.Italic = 1
+            $fc2.Paragraphs.Item(2).Range.Font.Size = 12
           }
 
           # Chuyển toàn bộ **chữ đậm** của Markdown thành in đậm thật trong Word và xóa cặp **
@@ -848,16 +1095,17 @@ ipcMain.handle('create-nd30-template', async (_e, opts) => {
         if ($word) { try { $word.Quit() } catch {} }
       }
     `;
-    await runWordPs(ps, {
-      QLVB_OUT: outPath,
-      QLVB_PARENT: parentOrg || 'CƠ QUAN CHỦ QUẢN',
-      QLVB_ORG: orgName || 'CƠ QUAN BAN HÀNH',
-      QLVB_NUM: docNum || '.../...',
-      QLVB_DATE: placeDate || '..., ngày ... tháng ... năm 2026',
-      QLVB_KIND: String(kind || 'CÔNG VĂN').toUpperCase(),
-      QLVB_TITLE: titleText || 'V/v ...',
-      QLVB_AIBODY: aiBodyText || ''
-    }, 45000);
+    try {
+      await runWordPs(ps, {
+        QLVB_OUT: outPath,
+        QLVB_PARENT: parentOrg || 'CƠ QUAN CHỦ QUẢN',
+        QLVB_ORG: orgName || 'CƠ QUAN BAN HÀNH',
+        QLVB_DATE: placeDate || '..., ngày ... tháng ... năm 2026',
+        QLVB_JSON: jsonPath
+      }, 45000);
+    } finally {
+      try { fs.unlinkSync(jsonPath); } catch {}
+    }
 
     await shell.openPath(outPath);
     return { ok: true, outPath };

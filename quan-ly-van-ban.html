@@ -4659,6 +4659,54 @@
           <button class="btn-primary" id="btn-nd30-generate">📝 Tạo file Word chuẩn NĐ 30 &amp; Mở soạn</button>
         </div>
       `;
+      $('nd30-ai-body').addEventListener('paste', (e) => {
+        const html = e.clipboardData && e.clipboardData.getData('text/html');
+        if (!html || !/<(p|div|h[1-6]|li|table|tr|br)\b/i.test(html)) return;
+        e.preventDefault();
+        const box = document.createElement('div');
+        box.innerHTML = html;
+        const lines = [];
+        const walk = (node) => {
+          if (node.nodeType === 3) return node.nodeValue || '';
+          if (node.nodeType !== 1) return '';
+          const tag = node.tagName.toUpperCase();
+          if (tag === 'BR') return '\n';
+          if (tag === 'TABLE') {
+            const rows = Array.from(node.querySelectorAll('tr')).map(tr =>
+              '| ' + Array.from(tr.querySelectorAll('th,td')).map(td => td.innerText.replace(/\s+/g, ' ').trim()).join(' | ') + ' |'
+            );
+            lines.push(...rows);
+            return '';
+          }
+          if (/^(P|DIV|H[1-6]|LI|BLOCKQUOTE)$/.test(tag)) {
+            let txt = '';
+            node.childNodes.forEach(ch => { txt += walk(ch); });
+            txt = txt.replace(/\u00a0/g, ' ').trim();
+            if (txt) {
+              if (/^H[1-6]$/.test(tag) && !txt.startsWith('#')) txt = '### ' + txt;
+              if (tag === 'LI' && !/^[-*•\d]/.test(txt)) txt = '- ' + txt;
+              lines.push(txt);
+            }
+            return '';
+          }
+          let inner = '';
+          node.childNodes.forEach(ch => { inner += walk(ch); });
+          if ((tag === 'STRONG' || tag === 'B') && inner.trim() && !inner.includes('**')) {
+            return '**' + inner.trim() + '**';
+          }
+          return inner;
+        };
+        box.childNodes.forEach(ch => {
+          const res = walk(ch);
+          if (res && res.trim()) lines.push(res.trim());
+        });
+        const clean = lines.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+        const ta = $('nd30-ai-body');
+        const start = ta.selectionStart || 0;
+        const end = ta.selectionEnd || 0;
+        ta.value = ta.value.slice(0, start) + clean + ta.value.slice(end);
+      });
+
       $('btn-nd30-generate').onclick = async () => {
         const kind = $('nd30-kind').value;
         const cat = $('nd30-cat').value || 'Khác';
