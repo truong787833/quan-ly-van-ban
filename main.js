@@ -230,6 +230,12 @@ ipcMain.handle('open-original-path', async (_e, fullPath) => {
   return { ok: !errMsg, error: errMsg || '' };
 });
 
+ipcMain.handle('show-item-in-folder', async (_e, fullPath) => {
+  if (!fullPath || !fs.existsSync(fullPath)) return { ok: false, error: 'Không thấy file gốc trên máy.' };
+  shell.showItemInFolder(fullPath);
+  return { ok: true };
+});
+
 // Dùng Microsoft Word chạy ngầm xuất tạm .doc/.docx -> .pdf để xem trước chuẩn 100.00% từng pixel (KHÔNG sửa file gốc)
 ipcMain.handle('convert-doc-for-preview', async (_e, fullPath) => {
   try {

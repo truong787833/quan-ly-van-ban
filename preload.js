@@ -12,6 +12,7 @@ contextBridge.exposeInMainWorld('ElectronBridge', {
   readIndex: (rootPath, indexFileName) => ipcRenderer.invoke('read-index', rootPath, indexFileName),
   writeIndex: (rootPath, indexFileName, jsonStr) => ipcRenderer.invoke('write-index', rootPath, indexFileName, jsonStr),
   openOriginalPath: (fullPath) => ipcRenderer.invoke('open-original-path', fullPath),
+  showItemInFolder: (fullPath) => ipcRenderer.invoke('show-item-in-folder', fullPath),
   convertDocForPreview: (fullPath) => ipcRenderer.invoke('convert-doc-for-preview', fullPath),
   watchFolder: (rootPath) => ipcRenderer.invoke('watch-folder', rootPath),
   onFolderChanged: (cb) => ipcRenderer.on('folder-changed', (_e, data) => cb(data)),

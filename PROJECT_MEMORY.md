@@ -15,6 +15,11 @@
   - `SafeStorage` wrapper + in-memory fallback + Watchdog chống kẹt màn che.
 
 ## 2. Nhật ký câu lệnh & Quyết định của người dùng
+- **Bản v1.3.3 — Hoàn thiện 5 nâng cấp tiện ích & cảnh báo (30/11/2026)**:
+  - Cảnh báo trùng từ khóa giữa các danh mục ngay khi bấm Lưu trong `Sửa từ khóa các danh mục`.
+  - Hiện thẻ nhắc việc `⏰ Nhắc việc: X quá hạn, Y sắp đến hạn` ngay trên Bảng tổng quan (bấm vào mở thẳng Công cụ #1).
+  - Công cụ #3 (`Tóm tắt nhanh`) và #6 (`Văn bản liên quan`) tự trích xuất chữ từ `.docx` qua `mammoth` nếu `textContent` bị trống.
+  - Thêm nút `📁 Thư mục` (mở Explorer trỏ đúng file + copy đường dẫn) và `📐 NĐ 30` (chuẩn hóa nhanh không cần mở Xem trước) ngay trên thẻ văn bản.
 - **Bản v1.3.2 — Đưa Công cụ thêm lên trên & nút Quét xếp lại toàn bộ văn bản (30/11/2026)**:
   - Thêm nút `🧰 Công cụ thêm` trên thanh trên cùng ngay trước `🚀 Cập nhật OTA`, và chuyển hộp `Công cụ thêm` lên ngay trên danh sách văn bản (vẫn gập mặc định).
   - Thêm nút `🗂️ Quét xếp lại toàn bộ về đúng mục` trong `Quản lý danh mục` (có bảng xem trước duyệt từng file trước khi chuyển).

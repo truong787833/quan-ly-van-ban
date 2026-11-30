@@ -3205,12 +3205,38 @@
   });
 
   $('btn-save-keywords').addEventListener('click', async () => {
+    const nextMap = [];
     document.querySelectorAll('.kw-edit-area').forEach(area => {
       const cat = state.categories.find(c => c.id === area.dataset.catId);
       if (cat) {
-        cat.keywords = area.value.split(',').map(s => s.trim()).filter(Boolean);
+        const kws = area.value.split(',').map(s => s.trim()).filter(Boolean);
+        nextMap.push({ cat, kws });
       }
     });
+    // Kiểm tra từ khóa trùng nhau giữa các danh mục
+    const seen = new Map();
+    const dups = [];
+    nextMap.forEach(({ cat, kws }) => {
+      kws.forEach(kw => {
+        const norm = normalizeText(kw);
+        if (!norm) return;
+        if (seen.has(norm) && seen.get(norm) !== cat.name) {
+          dups.push(`"${kw}" (${seen.get(norm)} ↔ ${cat.name})`);
+        } else if (!seen.has(norm)) {
+          seen.set(norm, cat.name);
+        }
+      });
+    });
+    if (dups.length > 0) {
+      const proceed = await showNiceConfirm(
+        '⚠ Cảnh báo trùng từ khóa',
+        `<p>Phát hiện từ khóa bị trùng giữa các danh mục (mục nằm trên sẽ hút file của mục dưới):</p><p style="color:var(--danger); font-weight:700;">${escapeHtml(dups.slice(0, 6).join(', '))}${dups.length > 6 ? '...' : ''}</p><p>Bạn muốn vẫn lưu hay quay lại sửa?</p>`,
+        'Vẫn lưu',
+        'Quay lại sửa'
+      );
+      if (!proceed) return;
+    }
+    nextMap.forEach(({ cat, kws }) => { cat.keywords = kws; });
     await saveIndexToDisk();
     closeModal('keywords-modal');
     showToast('Đã lưu bộ từ khóa tự quét cho các danh mục.');
@@ -3560,6 +3586,27 @@
 
     const chipsBox = $('dashboard-cat-chips');
     chipsBox.innerHTML = '';
+
+    // Nhắc việc hạn chót (quá hạn / sắp đến hạn trong 3 ngày) ngay trên Bảng tổng quan
+    const todayIso = toISODate(new Date());
+    const soonIso = toISODate(new Date(Date.now() + 3 * 86400000));
+    const overdueCnt = state.docs.filter(d => d.deadline && d.deadline < todayIso).length;
+    const dueSoonCnt = state.docs.filter(d => d.deadline && d.deadline >= todayIso && d.deadline <= soonIso).length;
+    if (overdueCnt > 0 || dueSoonCnt > 0) {
+      const dlBtn = document.createElement('button');
+      dlBtn.className = 'cat-stat-chip';
+      dlBtn.style.background = overdueCnt > 0 ? '#fef2f2' : '#fffbeb';
+      dlBtn.style.color = overdueCnt > 0 ? '#b91c1c' : '#b45309';
+      dlBtn.style.borderColor = overdueCnt > 0 ? '#fecaca' : '#fde68a';
+      dlBtn.style.fontWeight = '800';
+      const parts = [];
+      if (overdueCnt > 0) parts.push(`${overdueCnt} quá hạn`);
+      if (dueSoonCnt > 0) parts.push(`${dueSoonCnt} sắp đến hạn`);
+      dlBtn.textContent = `⏰ Nhắc việc: ${parts.join(', ')}`;
+      dlBtn.onclick = () => openExtraTool('deadline');
+      chipsBox.appendChild(dlBtn);
+    }
+
     state.categories.forEach(cat => {
       const cnt = state.docs.filter(d => d.category === cat.name).length;
       if (cnt === 0) return;
@@ -3768,6 +3815,8 @@
         <div class="doc-actions">
           <button class="btn-xs btn-primary" onclick="openPreview('${doc.id}')">👁 Xem trước</button>
           <button class="btn-xs" onclick="openOriginalById('${doc.id}')">📂 Mở file gốc</button>
+          ${isElectron && !doc.missingOriginal ? `<button class="btn-xs" onclick="showDocFolder('${doc.id}')" title="Mở thư mục chứa file &amp; chép đường dẫn">📁 Thư mục</button>` : ''}
+          ${isElectron && !doc.missingOriginal && (doc.ext === 'doc' || doc.ext === 'docx') ? `<button class="btn-xs" onclick="quickFormatNd30('${doc.id}')" title="Chuẩn hóa nhanh theo NĐ 30/2020/NĐ-CP">📐 NĐ 30</button>` : ''}
           <button class="btn-xs" onclick="openEditDoc('${doc.id}', true)">📝 ${doc.note ? 'Sửa ghi chú' : 'Thêm ghi chú'}</button>
           <button class="btn-xs" onclick="openEditDoc('${doc.id}', false)">✏ Sửa</button>
           <button class="btn-xs btn-danger" onclick="deleteDocById('${doc.id}')">🗑 Xóa</button>
@@ -4376,6 +4425,40 @@
     }
   };
 
+  window.showDocFolder = async function(id) {
+    const doc = state.docs.find(d => d.id === id);
+    if (!doc || !isElectron) return;
+    const fullP = doc.fullPath || [doc.rootFolder || state.nativeRootPath, ...getDocPathParts(doc), doc.name].join('\\');
+    try { await navigator.clipboard.writeText(fullP); } catch (e) {}
+    const res = await window.ElectronBridge.showItemInFolder(fullP);
+    if (!res.ok) {
+      showNiceAlert('Không thấy file gốc', `<p>${escapeHtml(res.error || 'Không tìm thấy file trên máy.')}</p>`);
+    } else {
+      showToast('Đã mở thư mục chứa file & chép sẵn đường dẫn!');
+    }
+  };
+
+  window.quickFormatNd30 = async function(id) {
+    const doc = state.docs.find(d => d.id === id);
+    if (!doc || !isElectron) return;
+    const fullP = doc.fullPath || [doc.rootFolder || state.nativeRootPath, ...getDocPathParts(doc), doc.name].join('\\');
+    const makeCopy = await showNiceConfirm(
+      '📐 Chuẩn hóa nhanh theo NĐ 30/2020/NĐ-CP',
+      `<p>Văn bản: <strong>${escapeHtml(doc.name)}</strong></p><p>• Bấm <strong>Tạo bản mới (_ChuanND30.docx)</strong> để giữ nguyên file gốc an toàn.<br>• Bấm <strong>Lưu đè trực tiếp</strong> để sửa thẳng vào file hiện tại.</p>`,
+      'Tạo bản mới (_ChuanND30.docx)',
+      'Lưu đè trực tiếp'
+    );
+    showToast('Đang chuẩn hóa thể thức NĐ 30 bằng Microsoft Word...');
+    const res = await window.ElectronBridge.formatNd30Word(fullP, !makeCopy);
+    if (!res.ok) {
+      showNiceAlert('Lỗi chuẩn hóa NĐ 30', `<p>${escapeHtml(res.error)}</p>`);
+      return;
+    }
+    await window.ElectronBridge.invalidatePreviewCache(res.outPath);
+    await rescanFolder(true);
+    showToast('✔ Đã chuẩn hóa NĐ 30 thành công!');
+  };
+
   window.openOriginalById = async function(id) {
     const doc = state.docs.find(d => d.id === id);
     if (!doc) return;
@@ -4667,12 +4750,25 @@
         </div>
         <div id="sum-result" style="background:var(--bg-subtle); padding:12px; border-radius:8px; border:1px solid var(--border-color); min-height:120px;"></div>
       `;
-      $('sum-run-btn').onclick = () => {
+      $('sum-run-btn').onclick = async () => {
         const doc = state.docs.find(d => d.id === $('sum-doc-select').value);
         if (!doc) return;
-        const txt = (doc.textContent || '').trim();
+        $('sum-result').innerHTML = '⏳ Đang đọc nội dung văn bản...';
+        let txt = (doc.textContent || '').trim();
+        if (!txt && isElectron && doc.ext === 'docx' && window.mammoth) {
+          try {
+            const fullP = doc.fullPath || [doc.rootFolder || state.nativeRootPath, ...getDocPathParts(doc), doc.name].join('\\');
+            const bufRes = await window.ElectronBridge.readFileBuffer(fullP);
+            if (bufRes && bufRes.ok && bufRes.buffer) {
+              const ab = bufRes.buffer.buffer.slice(bufRes.buffer.byteOffset, bufRes.buffer.byteOffset + bufRes.buffer.byteLength);
+              const ex = await window.mammoth.extractRawText({ arrayBuffer: ab });
+              txt = (ex.value || '').trim();
+              if (txt) { doc.textContent = txt.slice(0, 15000); await saveIndexToDisk(); }
+            }
+          } catch (e) {}
+        }
         if (!txt) {
-          $('sum-result').innerHTML = 'Văn bản này chưa có nội dung chữ trích xuất (ví dụ file ảnh scan).';
+          $('sum-result').innerHTML = 'Văn bản này chưa có nội dung chữ trích xuất (ví dụ file ảnh scan hoặc .doc cũ chưa đổi sang .docx).';
           return;
         }
         const sentences = txt.split(/(?<=[\.\!\?\n])\s+/).filter(s => s.trim().length > 20).slice(0, 6);
@@ -5024,9 +5120,20 @@
         </div>
         <div id="rel-result" style="display:flex; flex-direction:column; gap:6px;"></div>
       `;
-      $('rel-find-btn').onclick = () => {
+      $('rel-find-btn').onclick = async () => {
         const base = state.docs.find(d => d.id === $('rel-doc-select').value);
         if (!base) return;
+        if (!(base.textContent || '').trim() && isElectron && base.ext === 'docx' && window.mammoth) {
+          try {
+            const fullP = base.fullPath || [base.rootFolder || state.nativeRootPath, ...getDocPathParts(base), base.name].join('\\');
+            const bufRes = await window.ElectronBridge.readFileBuffer(fullP);
+            if (bufRes && bufRes.ok && bufRes.buffer) {
+              const ab = bufRes.buffer.buffer.slice(bufRes.buffer.byteOffset, bufRes.buffer.byteOffset + bufRes.buffer.byteLength);
+              const ex = await window.mammoth.extractRawText({ arrayBuffer: ab });
+              if ((ex.value || '').trim()) { base.textContent = ex.value.trim().slice(0, 15000); await saveIndexToDisk(); }
+            }
+          } catch (e) {}
+        }
         const baseTokens = new Set(normalizeText(base.name + ' ' + base.subFolder + ' ' + (base.textContent || '').slice(0, 800)).split(/\W+/).filter(w => w.length > 3));
         const scored = state.docs.filter(d => d.id !== base.id).map(d => {
           let score = 0;
