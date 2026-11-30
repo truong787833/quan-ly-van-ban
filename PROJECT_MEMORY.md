@@ -15,6 +15,10 @@
   - `SafeStorage` wrapper + in-memory fallback + Watchdog chống kẹt màn che.
 
 ## 2. Nhật ký câu lệnh & Quyết định của người dùng
+- **Bản v1.3.5 — Sửa lỗi Chuẩn hóa NĐ 30, sửa nút Mở, bỏ Đổi thứ tự & gỡ Công cụ #1 (30/11/2026)**:
+  - Sửa lỗi regex `\\(Ban hành kèm` trong `format-nd30-word` (`main.js`) gây lỗi `Not enough )'s` khi bấm Chuẩn hóa NĐ 30.
+  - Thêm `white-space:nowrap; flex-shrink:0` cho nút `Mở` trong popover thư mục kết nối để không bị rớt chữ `M/ở`.
+  - Gỡ phần `Đổi thứ tự (cho điện thoại / cảm ứng)` trong Quản lý danh mục (kèm guard `if (!box) return;` trong `renderMobileOrderList`) và gỡ bỏ Công cụ `Lịch & nhắc hạn chót (Deadline)` (đánh số lại 7 công cụ `1..7`).
 - **Bản v1.3.4 — Danh sách thư mục kết nối xổ xuống, làm đẹp sidebar & OTA tự đỏ tức thì (30/11/2026)**:
   - Thu gọn nhãn `Đã kết nối: X thư mục ▾` và thêm popover xổ xuống hiển thị danh sách từng thư mục đang kết nối kèm nút `Mở`.
   - Làm đẹp thanh danh mục bên trái (`.nav-item` dạng thẻ bo góc, thanh nhấn trái khi chọn, làm dịu nút `✕` chỉ nổi đỏ khi di chuột).

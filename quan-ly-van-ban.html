@@ -1278,7 +1278,7 @@
           <span id="storage-status-badge" class="storage-status disconnected" style="cursor:pointer;">
             Chưa kết nối — đang giữ tạm trong phiên này
           </span>
-          <div id="connected-folders-popover" style="display:none; position:absolute; top:calc(100% + 6px); left:0; z-index:999; min-width:320px; max-width:460px; background:var(--bg-card); border:1px solid var(--border-color); border-radius:10px; box-shadow:0 10px 28px rgba(0,0,0,0.16); padding:10px; font-size:12.5px;"></div>
+          <div id="connected-folders-popover" style="display:none; position:absolute; top:calc(100% + 6px); left:0; z-index:999; min-width:380px; max-width:520px; background:var(--bg-card); border:1px solid var(--border-color); border-radius:10px; box-shadow:0 10px 28px rgba(0,0,0,0.16); padding:10px; font-size:12.5px;"></div>
         </div>
         <button class="help-btn" onclick="showHelp('noiluu')" title="Giải thích nơi lưu">?</button>
       </div>
@@ -1390,11 +1390,6 @@
           <button class="btn-sm" id="btn-reclassify-all" title="Quét toàn bộ tên văn bản để gợi ý chuyển về đúng mục (Khác, Kế hoạch, Báo cáo, Quyết định...)">🗂️ Quét xếp lại toàn bộ về đúng mục</button>
 
           <button class="btn-sm" id="btn-edit-keywords-modal">✏ Sửa từ khóa các danh mục</button>
-
-          <div class="field-group">
-            <label>Đổi thứ tự (cho điện thoại / cảm ứng)</label>
-            <div id="mobile-cat-order-list" style="display:flex; flex-direction:column; gap:4px;"></div>
-          </div>
         </div>
       </div>
     </aside>
@@ -1435,56 +1430,49 @@
           <div class="extra-tools-grid">
             <div class="tool-card">
               <div>
-                <div class="tool-card-title">1. Lịch &amp; nhắc hạn chót (Deadline)</div>
-                <div class="tool-card-desc">Đặt ngày hết hạn cho văn bản và theo dõi việc sắp đến hạn hoặc quá hạn.</div>
-              </div>
-              <button class="btn-sm btn-primary" onclick="openExtraTool('deadline')">Mở ra</button>
-            </div>
-            <div class="tool-card">
-              <div>
-                <div class="tool-card-title">2. Sổ đăng ký văn bản đến / đi</div>
+                <div class="tool-card-title">1. Sổ đăng ký văn bản đến / đi</div>
                 <div class="tool-card-desc">Ghi số ký hiệu, nơi gửi/nhận, ngày tháng của văn bản đến và văn bản đi.</div>
               </div>
               <button class="btn-sm btn-primary" onclick="openExtraTool('register')">Mở ra</button>
             </div>
             <div class="tool-card">
               <div>
-                <div class="tool-card-title">3. Tóm tắt nhanh nội dung</div>
+                <div class="tool-card-title">2. Tóm tắt nhanh nội dung</div>
                 <div class="tool-card-desc">Trích xuất ý chính, ngày tháng, con số và từ khóa quan trọng trong văn bản.</div>
               </div>
               <button class="btn-sm btn-primary" onclick="openExtraTool('summary')">Mở ra</button>
             </div>
             <div class="tool-card">
               <div>
-                <div class="tool-card-title">4. Thống kê tháng &amp; xuất Excel</div>
+                <div class="tool-card-title">3. Thống kê tháng &amp; xuất Excel</div>
                 <div class="tool-card-desc">Xem số lượng theo tháng/mục và xuất toàn bộ danh sách kèm ghi chú ra file Excel.</div>
               </div>
               <button class="btn-sm btn-primary" onclick="openExtraTool('report')">Mở ra</button>
             </div>
             <div class="tool-card">
               <div>
-                <div class="tool-card-title">5. Kế hoạch huấn luyện theo tuần</div>
+                <div class="tool-card-title">4. Kế hoạch huấn luyện theo tuần</div>
                 <div class="tool-card-desc">Lập lịch nội dung huấn luyện từ Thứ 2 đến Chủ nhật và gắn văn bản liên quan.</div>
               </div>
               <button class="btn-sm btn-primary" onclick="openExtraTool('training')">Mở ra</button>
             </div>
             <div class="tool-card">
               <div>
-                <div class="tool-card-title">6. Gợi ý văn bản liên quan</div>
+                <div class="tool-card-title">5. Gợi ý văn bản liên quan</div>
                 <div class="tool-card-desc">Tìm nhanh các văn bản có cùng chủ đề, từ khóa hoặc nội dung liên kết với nhau.</div>
               </div>
               <button class="btn-sm btn-primary" onclick="openExtraTool('related')">Mở ra</button>
             </div>
             <div class="tool-card">
               <div>
-                <div class="tool-card-title">7. Tạo nhanh văn bản chuẩn NĐ 30</div>
+                <div class="tool-card-title">6. Tạo nhanh văn bản chuẩn NĐ 30</div>
                 <div class="tool-card-desc">Sinh sẵn file Word chuẩn thể thức Nhà nước (Công văn, Báo cáo, Kế hoạch, Tờ trình, Quyết định).</div>
               </div>
               <button class="btn-sm btn-primary" onclick="openExtraTool('nd30_create')">Mở ra</button>
             </div>
             <div class="tool-card">
               <div>
-                <div class="tool-card-title">8. Đổi .doc cũ sang .docx chuẩn</div>
+                <div class="tool-card-title">7. Đổi .doc cũ sang .docx chuẩn</div>
                 <div class="tool-card-desc">Chuyển hàng loạt file .doc cũ sang .docx mới và tự sao lưu bản .doc gốc vào _Backup_DOC.</div>
               </div>
               <button class="btn-sm btn-primary" onclick="openExtraTool('doc2docx')">Mở ra</button>
@@ -2407,7 +2395,7 @@
                   <div style="font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${idx + 1}. ${escapeHtml(p.split(/[\\/]/).pop() || p)}</div>
                   <div style="font-size:11px; color:var(--text-muted); word-break:break-all;">${escapeHtml(p)}</div>
                 </div>
-                <button class="btn-xs" onclick="window.ElectronBridge.openOriginalPath('${escapeHtml(p).replace(/\\/g, '\\\\')}')">Mở</button>
+                <button class="btn-xs" style="white-space:nowrap; flex-shrink:0;" onclick="window.ElectronBridge.openOriginalPath('${escapeHtml(p).replace(/\\/g, '\\\\')}')">Mở</button>
               </div>
             `).join('')}
           </div>
@@ -3055,6 +3043,7 @@
 
   function renderMobileOrderList() {
     const box = $('mobile-cat-order-list');
+    if (!box) return;
     box.innerHTML = '';
     state.categories.forEach((cat, idx) => {
       const row = document.createElement('div');

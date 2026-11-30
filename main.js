@@ -692,7 +692,7 @@ ipcMain.handle('format-nd30-word', async (_e, fullPath, overwrite = false) => {
               $p.SpaceAfter = 4
             }
             # 5. Trích yếu / Đề nghị / Dòng trong ngoặc dưới tiêu đề
-            elseif ($txt -match '^(Đề nghị|V/v|Về việc|\(Ban hành kèm)') {
+            elseif ($txt -match '^(Đề nghị|V/v|Về việc|\\(Ban hành kèm)') {
               $p.Alignment = 1 # Center
               $p.Range.Font.Size = 14
               if ($txt.StartsWith('(')) { $p.Range.Font.Italic = 1; $p.Range.Font.Bold = 0 }
