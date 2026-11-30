@@ -15,6 +15,10 @@
   - `SafeStorage` wrapper + in-memory fallback + Watchdog chống kẹt màn che.
 
 ## 2. Nhật ký câu lệnh & Quyết định của người dùng
+- **Bản v1.4.5 — Xóa Nhắc việc & thêm Tìm-Thay thế hàng loạt Word + Gộp PDF (01/12/2026)**:
+  - Xóa thẻ `⏰ Nhắc việc` trên Bảng tổng quan và dòng hạn chót trên thẻ tài liệu theo yêu cầu người dùng.
+  - Thêm Công cụ #9 `batch-replace-word` (`main.js`, `preload.js`, `quan-ly-van-ban.html`): tìm & thay thế chữ hàng loạt trong nhiều file Word (cả nội dung lẫn Header/Footer), có thanh `%` trực tiếp và sao lưu gốc vào `_Backup_Replace` (bỏ qua khi quét).
+  - Thêm Công cụ #10 `merge-to-pdf` (kèm `assets/pdf-lib.min.js` offline): gộp nhiều file Word (`.doc/.docx`), `.pdf` và Ảnh (`.png/.jpg`) thành 1 file PDF tổng hợp chuẩn trang và tự mở xem.
 - **Bản v1.4.4 — Sửa lỗi cắt cụt câu sau '3.' & gộp slide gọn ~10–15 trang (30/11/2026)**:
   - Sửa `condenseText` không tách câu sau số thứ tự (`1.`, `2.`, `3.`) hay chữ viết tắt (`đ/c.`, `TP.`, `QĐ.`), loại bỏ hoàn toàn các mảnh cụt `< 8` ký tự gây slide trống.
   - Không để tiêu đề mục con (`sub`) đứng mồ côi ở cuối slide; tự gộp trang cuối ngắn vào trang trước cùng mục và giới hạn gọn tối đa 13 slide nội dung ở chế độ Tóm tắt.

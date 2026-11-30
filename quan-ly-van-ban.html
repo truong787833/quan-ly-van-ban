@@ -1488,6 +1488,20 @@
               </div>
               <button class="btn-sm btn-primary" onclick="openExtraTool('word2pptx')">Mở ra</button>
             </div>
+            <div class="tool-card">
+              <div>
+                <div class="tool-card-title">9. Tìm &amp; Thay thế chữ hàng loạt Word</div>
+                <div class="tool-card-desc">Đổi nhanh năm (2026 → 2027), tên đơn vị/chỉ huy trong nhiều file Word cùng lúc (có sao lưu).</div>
+              </div>
+              <button class="btn-sm btn-primary" onclick="openExtraTool('batch_replace')">Mở ra</button>
+            </div>
+            <div class="tool-card">
+              <div>
+                <div class="tool-card-title">10. Gộp Word / PDF / Ảnh thành 1 PDF</div>
+                <div class="tool-card-desc">Chọn nhiều file Word, PDF, Ảnh rời gộp thành 1 file PDF tổng hợp duy nhất để gửi hoặc in.</div>
+              </div>
+              <button class="btn-sm btn-primary" onclick="openExtraTool('merge_pdf')">Mở ra</button>
+            </div>
           </div>
         </div>
       </section>
@@ -3642,26 +3656,6 @@
     const chipsBox = $('dashboard-cat-chips');
     chipsBox.innerHTML = '';
 
-    // Nhắc việc hạn chót (quá hạn / sắp đến hạn trong 3 ngày) ngay trên Bảng tổng quan
-    const todayIso = toISODate(new Date());
-    const soonIso = toISODate(new Date(Date.now() + 3 * 86400000));
-    const overdueCnt = state.docs.filter(d => d.deadline && d.deadline < todayIso).length;
-    const dueSoonCnt = state.docs.filter(d => d.deadline && d.deadline >= todayIso && d.deadline <= soonIso).length;
-    if (overdueCnt > 0 || dueSoonCnt > 0) {
-      const dlBtn = document.createElement('button');
-      dlBtn.className = 'cat-stat-chip';
-      dlBtn.style.background = overdueCnt > 0 ? '#fef2f2' : '#fffbeb';
-      dlBtn.style.color = overdueCnt > 0 ? '#b91c1c' : '#b45309';
-      dlBtn.style.borderColor = overdueCnt > 0 ? '#fecaca' : '#fde68a';
-      dlBtn.style.fontWeight = '800';
-      const parts = [];
-      if (overdueCnt > 0) parts.push(`${overdueCnt} quá hạn`);
-      if (dueSoonCnt > 0) parts.push(`${dueSoonCnt} sắp đến hạn`);
-      dlBtn.textContent = `⏰ Nhắc việc: ${parts.join(', ')}`;
-      dlBtn.onclick = () => openExtraTool('deadline');
-      chipsBox.appendChild(dlBtn);
-    }
-
     state.categories.forEach(cat => {
       const cnt = state.docs.filter(d => d.category === cat.name).length;
       if (cnt === 0) return;
@@ -3902,7 +3896,6 @@
         </div>
         ${doc.missingOriginal ? `<div class="missing-badge">⚠ Không thấy file gốc trên máy</div>` : ''}
         ${doc.note ? `<div class="note-box">📝 ${escapeHtml(doc.note)}</div>` : ''}
-        ${doc.deadline ? `<div style="font-size:12px; font-weight:700; color:var(--danger);">⏰ Hạn chót: ${formatVNDate(doc.deadline)}</div>` : ''}
         <div class="doc-actions">
           <button class="btn-xs btn-primary" onclick="openPreview('${doc.id}')">👁 Xem trước</button>
           <button class="btn-xs" onclick="openOriginalById('${doc.id}')">📂 Mở file gốc</button>
@@ -5345,6 +5338,160 @@
           closeModal('extra-tool-modal');
           const outName = (res.outPath || '').split(/[\\/]/).pop();
           showToast(`✔ Đã tạo xong ${res.slideCount} slide (${outName}) & đang mở PowerPoint!`);
+        } finally {
+          if (btn) { btn.disabled = false; btn.innerHTML = oldTxt; }
+        }
+      };
+    } else if (toolKey === 'batch_replace') {
+      titleEl.textContent = '9. Tìm & Thay thế chữ hàng loạt trong nhiều file Word';
+      if (!isElectron || !state.nativeRootPath) {
+        bodyEl.innerHTML = '<p>Chức năng này chỉ chạy trên bản phần mềm <strong>.exe</strong> (có Microsoft Word trên máy).</p>';
+        openModal('extra-tool-modal');
+        return;
+      }
+      const wordDocs = state.docs.filter(d => (d.ext === 'docx' || d.ext === 'doc') && !d.missingOriginal);
+      if (wordDocs.length === 0) {
+        bodyEl.innerHTML = '<p>Chưa có file Word nào trong kho.</p>';
+        openModal('extra-tool-modal');
+        return;
+      }
+      bodyEl.innerHTML = `
+        <div style="background:var(--success-bg); color:#14532d; padding:8px 12px; border-radius:8px; font-size:12.5px; font-weight:700;">
+          ✔ An toàn: Nên giữ tùy chọn sao lưu để cất bản gốc vào thư mục <code>_Backup_Replace</code> trước khi sửa.
+        </div>
+        <div class="upload-fields-grid">
+          <div class="field-group"><label>Từ / Cụm từ cần tìm</label><input type="text" id="rep-find" placeholder="VD: năm 2026"></div>
+          <div class="field-group"><label>Thay thế thành</label><input type="text" id="rep-with" placeholder="VD: năm 2027"></div>
+          <div class="field-group">
+            <label style="display:flex; align-items:center; gap:6px; cursor:pointer;">
+              <input type="checkbox" id="rep-case"> Phân biệt chữ HOA / thường
+            </label>
+          </div>
+          <div class="field-group">
+            <label style="display:flex; align-items:center; gap:6px; cursor:pointer;">
+              <input type="checkbox" id="rep-backup" checked> Sao lưu bản gốc vào _Backup_Replace
+            </label>
+          </div>
+        </div>
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-top:6px;">
+          <span>Chọn file Word cần sửa (<strong>${wordDocs.length}</strong> file):</span>
+          <div style="display:flex; gap:6px;">
+            <button class="btn-xs" id="btn-rep-all">Chọn tất cả</button>
+            <button class="btn-xs" id="btn-rep-none">Bỏ chọn</button>
+            <button class="btn-primary btn-sm" id="btn-rep-run">🔄 Thực hiện thay thế</button>
+          </div>
+        </div>
+        <div style="max-height:240px; overflow:auto; display:flex; flex-direction:column; gap:5px; border:1px solid var(--border-color); padding:8px; border-radius:8px;">
+          ${wordDocs.map((d, i) => `
+            <label style="display:flex; align-items:center; gap:8px; font-size:13px; cursor:pointer;">
+              <input type="checkbox" class="rep-chk" data-id="${d.id}" ${i < 10 ? 'checked' : ''}>
+              <span>${escapeHtml(d.name)} <span style="color:var(--text-muted); font-size:11.5px;">(${escapeHtml(d.category)})</span></span>
+            </label>
+          `).join('')}
+        </div>
+        <div id="rep-progress-wrap" style="display:none; margin-top:6px;">
+          <div style="width:100%; height:10px; background:#e2e8f0; border-radius:999px; overflow:hidden;">
+            <div id="rep-progress-fill" style="width:0%; height:100%; background:#2563eb; transition:width 0.2s;"></div>
+          </div>
+          <div id="rep-progress-text" style="font-size:12px; color:#1e40af; font-weight:700; margin-top:4px;">0%</div>
+        </div>
+        <div id="rep-status" style="font-size:13px; font-weight:700;"></div>
+      `;
+      if (window.ElectronBridge.onWordReplaceProgress && !window._repProgressBound) {
+        window._repProgressBound = true;
+        window.ElectronBridge.onWordReplaceProgress((p) => {
+          const wrap = $('rep-progress-wrap'), fill = $('rep-progress-fill'), txt = $('rep-progress-text');
+          if (wrap && fill && txt) {
+            wrap.style.display = 'block';
+            fill.style.width = `${p.percent || 0}%`;
+            txt.textContent = `${p.percent || 0}% (${p.current}/${p.total}) — ${p.fileName || ''}`;
+          }
+        });
+      }
+      $('btn-rep-all').onclick = () => document.querySelectorAll('.rep-chk').forEach(c => c.checked = true);
+      $('btn-rep-none').onclick = () => document.querySelectorAll('.rep-chk').forEach(c => c.checked = false);
+      $('btn-rep-run').onclick = async () => {
+        const findText = $('rep-find').value;
+        const replaceText = $('rep-with').value;
+        if (!findText) { showToast('Vui lòng nhập từ cần tìm!'); return; }
+        const ids = Array.from(document.querySelectorAll('.rep-chk:checked')).map(c => c.dataset.id);
+        if (ids.length === 0) { showToast('Chưa chọn file Word nào!'); return; }
+        const btn = $('btn-rep-run');
+        btn.disabled = true;
+        $('rep-status').textContent = `Đang tìm & thay thế trong ${ids.length} file...`;
+        const items = ids.map(id => {
+          const d = state.docs.find(x => x.id === id);
+          return {
+            id: d.id,
+            fullPath: d.fullPath || [d.rootFolder || state.nativeRootPath, ...getDocPathParts(d), d.name].join('\\'),
+            rootFolder: d.rootFolder || state.nativeRootPath
+          };
+        });
+        const res = await window.ElectronBridge.batchReplaceWord({
+          items, findText, replaceText,
+          matchCase: $('rep-case').checked,
+          backup: $('rep-backup').checked
+        });
+        btn.disabled = false;
+        if (!res.ok) {
+          $('rep-status').innerHTML = `<span style="color:var(--danger);">✖ ${escapeHtml(res.error)}</span>`;
+        } else {
+          $('rep-status').innerHTML = `<span style="color:var(--success);">✔ Hoàn tất ${res.okCnt}/${res.total} file (có <strong>${res.changedCnt}</strong> file được thay thế nội dung).</span>`;
+          await rescanFolder(true);
+        }
+      };
+    } else if (toolKey === 'merge_pdf') {
+      titleEl.textContent = '10. Gộp nhiều file Word / PDF / Ảnh thành 1 PDF tổng hợp';
+      if (!isElectron || !state.nativeRootPath) {
+        bodyEl.innerHTML = '<p>Chức năng này chỉ chạy trên bản phần mềm <strong>.exe</strong>.</p>';
+        openModal('extra-tool-modal');
+        return;
+      }
+      const mergeable = state.docs.filter(d => ['pdf', 'doc', 'docx', 'png', 'jpg', 'jpeg'].includes((d.ext || '').toLowerCase()) && !d.missingOriginal);
+      if (mergeable.length === 0) {
+        bodyEl.innerHTML = '<p>Chưa có file Word, PDF hoặc Ảnh nào để gộp.</p>';
+        openModal('extra-tool-modal');
+        return;
+      }
+      bodyEl.innerHTML = `
+        <div style="font-size:12.5px; color:var(--text-muted);">Tích chọn các file muốn gộp (Word sẽ tự xuất trang chuẩn PDF, Ảnh tự căn vừa khổ A4):</div>
+        <div style="max-height:290px; overflow:auto; display:flex; flex-direction:column; gap:5px; border:1px solid var(--border-color); padding:8px; border-radius:8px;">
+          ${mergeable.map(d => `
+            <label style="display:flex; align-items:center; gap:8px; font-size:13px; cursor:pointer;">
+              <input type="checkbox" class="mp-chk" data-id="${d.id}">
+              <span><strong>[${escapeHtml((d.ext || '').toUpperCase())}]</strong> ${escapeHtml(d.name)} <span style="color:var(--text-muted); font-size:11.5px;">(${escapeHtml(d.category)})</span></span>
+            </label>
+          `).join('')}
+        </div>
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-top:8px;">
+          <span id="mp-status" style="font-size:13px; font-weight:700;"></span>
+          <button class="btn-primary" id="btn-mp-run">📑 Gộp thành 1 file PDF &amp; Mở xem</button>
+        </div>
+      `;
+      $('btn-mp-run').onclick = async () => {
+        const ids = Array.from(document.querySelectorAll('.mp-chk:checked')).map(c => c.dataset.id);
+        if (ids.length < 2) { showToast('Vui lòng chọn ít nhất 2 file để gộp!'); return; }
+        const btn = $('btn-mp-run');
+        const oldTxt = btn.innerHTML;
+        btn.disabled = true;
+        btn.innerHTML = '⏳ Đang chuyển đổi &amp; gộp PDF...';
+        try {
+          const items = ids.map(id => {
+            const d = state.docs.find(x => x.id === id);
+            return {
+              id: d.id,
+              ext: d.ext,
+              fullPath: d.fullPath || [d.rootFolder || state.nativeRootPath, ...getDocPathParts(d), d.name].join('\\')
+            };
+          });
+          const res = await window.ElectronBridge.mergeToPdf({ items, defaultDir: state.nativeRootPath });
+          if (res.canceled) return;
+          if (!res.ok) {
+            showNiceAlert('Lỗi gộp PDF', `<p>${escapeHtml(res.error)}</p>`);
+            return;
+          }
+          closeModal('extra-tool-modal');
+          showToast(`✔ Đã gộp xong ${res.pageCount} trang PDF và đang mở file!`);
         } finally {
           if (btn) { btn.disabled = false; btn.innerHTML = oldTxt; }
         }

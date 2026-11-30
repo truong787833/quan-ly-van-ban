@@ -147,7 +147,7 @@ ipcMain.handle('scan-folder', async (_e, rootPath, indexFileName) => {
     } catch (e) { return; }
 
     for (const entry of entries) {
-      if (entry.name === indexFileName || entry.name === '_Backup_DOC' || entry.name.startsWith('.') || entry.name.startsWith('~$')) continue;
+      if (entry.name === indexFileName || entry.name === '_Backup_DOC' || entry.name === '_Backup_Replace' || entry.name.startsWith('.') || entry.name.startsWith('~$')) continue;
       const fullPath = path.join(dir, entry.name);
       if (entry.isDirectory()) {
         walk(fullPath, [...relParts, entry.name]);
@@ -1779,5 +1779,245 @@ ipcMain.handle('word-to-pptx', async (_e, opts) => {
   } finally {
     try { fs.unlinkSync(extractJson); } catch {}
     try { fs.unlinkSync(slidesJson); } catch {}
+  }
+});
+
+// 5. Tìm & Thay thế chữ hàng loạt trong nhiều file Word (sao lưu vào _Backup_Replace)
+ipcMain.handle('batch-replace-word', async (_e, opts) => {
+  const { items = [], findText = '', replaceText = '', matchCase = false, backup = true } = opts || {};
+  if (!findText) return { ok: false, error: 'Chưa nhập từ cần tìm.' };
+  if (!Array.isArray(items) || items.length === 0) return { ok: false, error: 'Chưa chọn file Word nào.' };
+
+  const jobs = [];
+  for (const it of items) {
+    const fp = it.fullPath;
+    if (!fp || !fs.existsSync(fp) || !/\.(docx|doc)$/i.test(fp)) continue;
+    let backupPath = '';
+    if (backup) {
+      const bDir = path.join(it.rootFolder || path.dirname(fp), '_Backup_Replace');
+      fs.mkdirSync(bDir, { recursive: true });
+      backupPath = path.join(bDir, path.basename(fp));
+      if (fs.existsSync(backupPath)) {
+        const ext = path.extname(fp);
+        backupPath = path.join(bDir, `${path.basename(fp, ext)}_${Date.now()}${ext}`);
+      }
+    }
+    jobs.push({ id: it.id, fullPath: fp, backupPath });
+  }
+  if (jobs.length === 0) return { ok: false, error: 'Không có file Word hợp lệ.' };
+
+  const inJson = path.join(os.tmpdir(), `qlvb_rep_in_${Date.now()}.json`);
+  const outJson = path.join(os.tmpdir(), `qlvb_rep_out_${Date.now()}.json`);
+  fs.writeFileSync(inJson, JSON.stringify({ jobs, findText, replaceText, matchCase: !!matchCase, backup: !!backup }), 'utf8');
+
+  const ps = `
+    $ErrorActionPreference = 'Stop'
+    [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+    $cfg = [System.IO.File]::ReadAllText($env:QLVB_REP_IN, [System.Text.Encoding]::UTF8) | ConvertFrom-Json
+    $results = @()
+    $word = $null
+    $total = $cfg.jobs.Count
+    $idx = 0
+    try {
+      $word = New-Object -ComObject Word.Application
+      $word.Visible = $false
+      $word.DisplayAlerts = 0
+      $word.AutomationSecurity = 3
+      foreach ($j in $cfg.jobs) {
+        $idx++
+        $fName = [System.IO.Path]::GetFileName($j.fullPath)
+        Write-Output ("PROGRESS:" + $idx + "|" + $total + "|" + $fName)
+        $doc = $null
+        try {
+          if ($cfg.backup -and $j.backupPath) {
+            Copy-Item -LiteralPath $j.fullPath -Destination $j.backupPath -Force
+          }
+          $doc = $word.Documents.Open($j.fullPath, $false, $false)
+          $changed = $false
+          $fnd = $doc.Content.Find
+          $fnd.ClearFormatting()
+          $fnd.Replacement.ClearFormatting()
+          if ($fnd.Execute($cfg.findText, $cfg.matchCase, $false, $false, $false, $false, $true, 1, $false, $cfg.replaceText, 2)) {
+            $changed = $true
+          }
+          foreach ($sec in $doc.Sections) {
+            foreach ($hf in @($sec.Headers, $sec.Footers)) {
+              for ($hi = 1; $hi -le 3; $hi++) {
+                try {
+                  $r = $hf.Item($hi).Range
+                  if ($r.Find.Execute($cfg.findText, $cfg.matchCase, $false, $false, $false, $false, $true, 1, $false, $cfg.replaceText, 2)) {
+                    $changed = $true
+                  }
+                } catch {}
+              }
+            }
+          }
+          if ($changed) { $doc.Save() }
+          $doc.Close($false)
+          $doc = $null
+          $results += @{ id = $j.id; ok = $true; changed = $changed; error = '' }
+        } catch {
+          if ($doc) { try { $doc.Close($false) } catch {} }
+          $results += @{ id = $j.id; ok = $false; changed = $false; error = $_.Exception.Message }
+        }
+      }
+    } finally {
+      if ($word) { try { $word.Quit() } catch {} }
+    }
+    $jsonOut = $results | ConvertTo-Json -Compress
+    if ($results.Count -eq 1) { $jsonOut = '[' + $jsonOut + ']' }
+    $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+    [System.IO.File]::WriteAllText($env:QLVB_REP_OUT, $jsonOut, $utf8NoBom)
+  `;
+
+  try {
+    const timeoutMs = Math.max(45000, jobs.length * 8000);
+    await new Promise((resolve, reject) => {
+      const { spawn } = require('child_process');
+      const psPath = path.join(os.tmpdir(), `qlvb_rep_ps_${Date.now()}.ps1`);
+      fs.writeFileSync(psPath, '\uFEFF' + ps, 'utf8');
+      const child = spawn('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', psPath], {
+        env: { ...process.env, QLVB_REP_IN: inJson, QLVB_REP_OUT: outJson },
+        windowsHide: true
+      });
+      let errBuf = '';
+      let lineBuf = '';
+      const timer = setTimeout(() => { try { child.kill(); } catch {}; reject(new Error('Quá thời gian xử lý Word.')); }, timeoutMs);
+      child.stdout.on('data', (chunk) => {
+        lineBuf += chunk.toString('utf8');
+        const parts = lineBuf.split(/\r?\n/);
+        lineBuf = parts.pop() || '';
+        for (const line of parts) {
+          if (line.startsWith('PROGRESS:')) {
+            const segs = line.slice(9).split('|');
+            const cur = parseInt(segs[0], 10) || 0;
+            const tot = parseInt(segs[1], 10) || 1;
+            const fName = segs.slice(2).join('|');
+            const pct = Math.min(100, Math.round((cur / tot) * 100));
+            if (mainWindow && !mainWindow.isDestroyed()) {
+              mainWindow.webContents.send('word-replace-progress', { current: cur, total: tot, percent: pct, fileName: fName });
+            }
+          }
+        }
+      });
+      child.stderr.on('data', (c) => { errBuf += c.toString('utf8'); });
+      child.on('close', (code) => {
+        clearTimeout(timer);
+        try { fs.unlinkSync(psPath); } catch {}
+        if (code !== 0 && !fs.existsSync(outJson)) reject(new Error(errBuf || `PowerShell exited ${code}`));
+        else resolve();
+      });
+    });
+    const rawOut = fs.existsSync(outJson) ? fs.readFileSync(outJson, 'utf8').replace(/^\uFEFF/, '').trim() : '[]';
+    const list = rawOut ? JSON.parse(rawOut) : [];
+    const okCnt = list.filter(x => x.ok).length;
+    const changedCnt = list.filter(x => x.changed).length;
+    const errItem = list.find(x => !x.ok);
+    return { ok: true, total: jobs.length, okCnt, changedCnt, firstError: errItem ? errItem.error : '' };
+  } catch (err) {
+    return { ok: false, error: err.message };
+  } finally {
+    try { fs.unlinkSync(inJson); } catch {}
+    try { fs.unlinkSync(outJson); } catch {}
+  }
+});
+
+// 6. Gộp nhiều file Word / PDF / Ảnh thành 1 file PDF tổng hợp
+ipcMain.handle('merge-to-pdf', async (_e, opts) => {
+  const { items = [], defaultDir = '' } = opts || {};
+  if (!Array.isArray(items) || items.length === 0) return { ok: false, error: 'Chưa chọn file nào để gộp.' };
+
+  const d = new Date();
+  const dd = String(d.getDate()).padStart(2, '0');
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const yyyy = d.getFullYear();
+  const pick = await dialog.showSaveDialog(mainWindow, {
+    title: 'Lưu file PDF tổng hợp',
+    defaultPath: path.join(defaultDir || app.getPath('documents'), `TongHop_${dd}${mm}${yyyy}.pdf`),
+    filters: [{ name: 'PDF Document', extensions: ['pdf'] }]
+  });
+  if (pick.canceled || !pick.filePath) return { ok: false, canceled: true };
+  const outPdfPath = pick.filePath;
+
+  const tempPdfs = [];
+  const wordJobs = [];
+  for (let i = 0; i < items.length; i++) {
+    const it = items[i];
+    if (!it.fullPath || !fs.existsSync(it.fullPath)) continue;
+    const ext = path.extname(it.fullPath).toLowerCase();
+    if (ext === '.doc' || ext === '.docx') {
+      const tmpPdf = path.join(os.tmpdir(), `qlvb_mp_${Date.now()}_${i}.pdf`);
+      tempPdfs.push(tmpPdf);
+      wordJobs.push({ idx: i, inPath: it.fullPath, outPath: tmpPdf });
+    }
+  }
+
+  try {
+    if (wordJobs.length > 0) {
+      const wInJson = path.join(os.tmpdir(), `qlvb_mp_in_${Date.now()}.json`);
+      fs.writeFileSync(wInJson, JSON.stringify(wordJobs), 'utf8');
+      const psWord = `
+        $ErrorActionPreference = 'Stop'
+        $jobs = [System.IO.File]::ReadAllText($env:QLVB_MP_IN, [System.Text.Encoding]::UTF8) | ConvertFrom-Json
+        $word = $null
+        try {
+          $word = New-Object -ComObject Word.Application
+          $word.Visible = $false
+          $word.DisplayAlerts = 0
+          foreach ($j in $jobs) {
+            $doc = $word.Documents.Open($j.inPath, $false, $true)
+            $doc.SaveAs2($j.outPath, 17)
+            $doc.Close($false)
+          }
+        } finally {
+          if ($word) { try { $word.Quit() } catch {} }
+        }
+      `;
+      try {
+        await runWordPs(psWord, { QLVB_MP_IN: wInJson }, Math.max(45000, wordJobs.length * 10000));
+      } finally {
+        try { fs.unlinkSync(wInJson); } catch {}
+      }
+    }
+
+    const { PDFDocument } = require(path.join(__dirname, 'assets', 'pdf-lib.min.js'));
+    const mergedPdf = await PDFDocument.create();
+    const wordOutMap = new Map(wordJobs.map(w => [w.idx, w.outPath]));
+
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i];
+      if (!it.fullPath || !fs.existsSync(it.fullPath)) continue;
+      const ext = path.extname(it.fullPath).toLowerCase();
+      if (ext === '.pdf' || ext === '.doc' || ext === '.docx') {
+        const pdfFile = ext === '.pdf' ? it.fullPath : wordOutMap.get(i);
+        if (!pdfFile || !fs.existsSync(pdfFile)) continue;
+        const srcDoc = await PDFDocument.load(fs.readFileSync(pdfFile), { ignoreEncryption: true });
+        const copied = await mergedPdf.copyPages(srcDoc, srcDoc.getPageIndices());
+        copied.forEach(p => mergedPdf.addPage(p));
+      } else if (['.png', '.jpg', '.jpeg'].includes(ext)) {
+        const imgBytes = fs.readFileSync(it.fullPath);
+        const img = ext === '.png' ? await mergedPdf.embedPng(imgBytes) : await mergedPdf.embedJpg(imgBytes);
+        const page = mergedPdf.addPage([595.28, 841.89]); // A4
+        const maxW = 555, maxH = 800;
+        const scale = Math.min(maxW / img.width, maxH / img.height, 1);
+        const w = img.width * scale;
+        const h = img.height * scale;
+        page.drawImage(img, {
+          x: (595.28 - w) / 2,
+          y: (841.89 - h) / 2,
+          width: w,
+          height: h
+        });
+      }
+    }
+
+    const outBytes = await mergedPdf.save();
+    fs.writeFileSync(outPdfPath, outBytes);
+    await shell.openPath(outPdfPath);
+    return { ok: true, outPath: outPdfPath, pageCount: mergedPdf.getPageCount() };
+  } catch (err) {
+    return { ok: false, error: 'Lỗi gộp PDF: ' + err.message };
+  } finally {
+    tempPdfs.forEach(p => { try { fs.unlinkSync(p); } catch {} });
   }
 });
