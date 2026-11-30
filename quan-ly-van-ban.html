@@ -1467,6 +1467,20 @@
               </div>
               <button class="btn-sm btn-primary" onclick="openExtraTool('related')">Mở ra</button>
             </div>
+            <div class="tool-card">
+              <div>
+                <div class="tool-card-title">7. Tạo nhanh văn bản chuẩn NĐ 30</div>
+                <div class="tool-card-desc">Sinh sẵn file Word chuẩn thể thức Nhà nước (Công văn, Báo cáo, Kế hoạch, Tờ trình, Quyết định).</div>
+              </div>
+              <button class="btn-sm btn-primary" onclick="openExtraTool('nd30_create')">Mở ra</button>
+            </div>
+            <div class="tool-card">
+              <div>
+                <div class="tool-card-title">8. Đổi .doc cũ sang .docx chuẩn</div>
+                <div class="tool-card-desc">Chuyển hàng loạt file .doc cũ sang .docx mới và tự sao lưu bản .doc gốc vào _Backup_DOC.</div>
+              </div>
+              <button class="btn-sm btn-primary" onclick="openExtraTool('doc2docx')">Mở ra</button>
+            </div>
           </div>
         </div>
       </section>
@@ -1524,6 +1538,8 @@
       <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:space-between; background:var(--bg-subtle); padding:8px 10px; border-radius:8px; border:1px solid var(--border-color);">
         <span id="preview-path-text" style="font-size:12.5px; color:var(--text-muted); word-break:break-word;"></span>
         <div style="display:flex; flex-wrap:wrap; gap:6px;">
+          <button class="btn-sm" id="btn-preview-refresh" style="display:none;" title="Làm mới lại bản xem sau khi sửa trong Word">🔄 Làm mới</button>
+          <button class="btn-sm" id="btn-preview-nd30" style="display:none;" title="Căn lề A4, Times New Roman 14pt chuẩn NĐ 30/2020/NĐ-CP">📐 Chuẩn hóa NĐ 30</button>
           <button class="btn-primary btn-sm" id="btn-open-original">📂 Mở file gốc</button>
         </div>
       </div>
@@ -3969,6 +3985,41 @@
     $('preview-path-text').textContent = `Vị trí lưu: ${getDocDisplayPath(doc)}`;
     $('btn-open-original').onclick = () => openOriginalById(doc.id);
 
+    const isWordExe = isElectron && (doc.ext === 'doc' || doc.ext === 'docx');
+    $('btn-preview-refresh').style.display = isWordExe ? '' : 'none';
+    $('btn-preview-nd30').style.display = isWordExe ? '' : 'none';
+    if (isWordExe) {
+      const fullP = doc.fullPath || [doc.rootFolder || state.nativeRootPath, ...getDocPathParts(doc), doc.name].join('\\');
+      $('btn-preview-refresh').onclick = async () => {
+        await window.ElectronBridge.invalidatePreviewCache(fullP);
+        openPreview(doc.id);
+      };
+      $('btn-preview-nd30').onclick = async () => {
+        const makeCopy = await showNiceConfirm(
+          '📐 Chuẩn hóa thể thức Nghị định 30/2020/NĐ-CP',
+          `<p>Phần mềm sẽ tự động căn chuẩn: <strong>Khổ A4</strong>, Lề <strong>Trên 20mm - Dưới 20mm - Trái 30mm - Phải 15mm</strong>, Font <strong>Times New Roman 14pt</strong>, giãn dòng 1.15, thụt đầu dòng 1.27cm.</p>
+          <p>• Bấm <strong>Tạo bản mới (_ChuanND30.docx)</strong> để giữ nguyên file gốc an toàn.<br>• Bấm <strong>Lưu đè file gốc</strong> để sửa thẳng vào file này.</p>`,
+          'Tạo bản mới (_ChuanND30.docx)',
+          'Lưu đè file gốc'
+        );
+        showToast('Đang chuẩn hóa NĐ 30 bằng Microsoft Word...');
+        const res = await window.ElectronBridge.formatNd30Word(fullP, !makeCopy);
+        if (!res.ok) {
+          showNiceAlert('Không chuẩn hóa được', `<p>${escapeHtml(res.error)}</p>`);
+          return;
+        }
+        await window.ElectronBridge.invalidatePreviewCache(res.outPath);
+        await rescanFolder(true);
+        showToast(makeCopy ? 'Đã tạo bản mới chuẩn NĐ 30!' : 'Đã chuẩn hóa NĐ 30 xong!');
+        if (makeCopy) {
+          const newDoc = state.docs.find(d => d.fullPath === res.outPath);
+          if (newDoc) openPreview(newDoc.id);
+        } else {
+          openPreview(doc.id);
+        }
+      };
+    }
+
     const toolbar = $('preview-toolbar');
     const paperInfoEl = $('preview-paper-info');
     toolbar.style.display = 'none';
@@ -4569,6 +4620,134 @@
         await saveIndexToDisk();
         openExtraTool('training');
       };
+    } else if (toolKey === 'nd30_create') {
+      titleEl.textContent = '7. Tạo nhanh văn bản mới chuẩn Nghị định 30/2020/NĐ-CP';
+      if (!isElectron || !state.nativeRootPath) {
+        bodyEl.innerHTML = '<p>Vui lòng chạy bản phần mềm <strong>.exe</strong> và bấm <strong>Chọn Thư Mục Văn Bản</strong> trước khi tạo file Word mới.</p>';
+        openModal('extra-tool-modal');
+        return;
+      }
+      const todayVN = formatVNDate(toISODate(new Date())).split('/');
+      bodyEl.innerHTML = `
+        <div class="upload-fields-grid">
+          <div class="field-group"><label>Loại văn bản</label>
+            <select id="nd30-kind">
+              <option value="CÔNG VĂN">Công văn</option>
+              <option value="BÁO CÁO">Báo cáo</option>
+              <option value="KẾ HOẠCH">Kế hoạch</option>
+              <option value="TỜ TRÌNH">Tờ trình</option>
+              <option value="QUYẾT ĐỊNH">Quyết định</option>
+            </select>
+          </div>
+          <div class="field-group"><label>Lưu vào danh mục</label>
+            <select id="nd30-cat">${state.categories.map(c => `<option value="${escapeHtml(c.name)}">${escapeHtml(c.name)}</option>`).join('')}</select>
+          </div>
+          <div class="field-group"><label>Cơ quan chủ quản</label><input type="text" id="nd30-parent" value="BAN CHỈ HUY BỘ ĐỘI BIÊN PHÒNG"></div>
+          <div class="field-group"><label>Cơ quan ban hành</label><input type="text" id="nd30-org" value="ĐỒN BIÊN PHÒNG CỒN CỎ"></div>
+          <div class="field-group"><label>Số / Ký hiệu</label><input type="text" id="nd30-num" placeholder="VD: 125/BC-ĐBP"></div>
+          <div class="field-group"><label>Địa danh &amp; Ngày tháng</label><input type="text" id="nd30-date" value="Cồn Cỏ, ngày ${todayVN[0]} tháng ${todayVN[1]} năm ${todayVN[2]}"></div>
+        </div>
+        <div class="field-group" style="margin-top:8px;">
+          <label>Trích yếu / Tiêu đề văn bản</label>
+          <input type="text" id="nd30-title" placeholder="VD: Về việc báo cáo kết quả công tác tháng...">
+        </div>
+        <div style="display:flex; justify-content:flex-end; margin-top:8px;">
+          <button class="btn-primary" id="btn-nd30-generate">📝 Tạo file Word chuẩn NĐ 30 &amp; Mở soạn</button>
+        </div>
+      `;
+      $('btn-nd30-generate').onclick = async () => {
+        const kind = $('nd30-kind').value;
+        const cat = $('nd30-cat').value || 'Khác';
+        const titleText = $('nd30-title').value.trim() || `${kind} mới`;
+        const safeName = sanitizeFolderName(titleText).slice(0, 60) + '.docx';
+        const todayIso = toISODate(new Date());
+        const relParts = [sanitizeFolderName(cat), getMonthFolderFromISO(todayIso)];
+        showToast('Đang tạo văn bản mẫu chuẩn NĐ 30...');
+        const res = await window.ElectronBridge.createNd30Template({
+          rootPath: state.nativeRootPath,
+          relParts,
+          fileName: safeName,
+          kind,
+          parentOrg: $('nd30-parent').value.trim(),
+          orgName: $('nd30-org').value.trim(),
+          docNum: $('nd30-num').value.trim(),
+          placeDate: $('nd30-date').value.trim(),
+          titleText
+        });
+        if (!res.ok) {
+          showNiceAlert('Lỗi tạo văn bản', `<p>${escapeHtml(res.error)}</p>`);
+          return;
+        }
+        await rescanFolder(true);
+        closeModal('extra-tool-modal');
+        showToast(`Đã tạo & mở file "${safeName}" trong Microsoft Word!`);
+      };
+    } else if (toolKey === 'doc2docx') {
+      titleEl.textContent = '8. Chuyển đổi file .doc cũ sang .docx chuẩn (An toàn)';
+      if (!isElectron) {
+        bodyEl.innerHTML = '<p>Chức năng này chỉ chạy trên bản phần mềm <strong>.exe</strong> (có Microsoft Word trên máy).</p>';
+        openModal('extra-tool-modal');
+        return;
+      }
+      const oldDocs = state.docs.filter(d => d.ext === 'doc' && !d.missingOriginal);
+      if (oldDocs.length === 0) {
+        bodyEl.innerHTML = '<p>Tuyệt vời! Hiện không có file <code>.doc</code> cũ nào cần chuyển đổi.</p>';
+        openModal('extra-tool-modal');
+        return;
+      }
+      bodyEl.innerHTML = `
+        <div style="background:var(--success-bg); color:#14532d; padding:8px 12px; border-radius:8px; font-size:12.5px; font-weight:700;">
+          ✔ An toàn 100%: File .doc cũ sẽ được giữ nguyên và chuyển vào thư mục <code>_Backup_DOC</code> sau khi tạo bản .docx thành công.
+        </div>
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+          <span>Tìm thấy <strong>${oldDocs.length}</strong> file <code>.doc</code> cũ:</span>
+          <div style="display:flex; gap:6px;">
+            <button class="btn-xs" id="btn-doc2docx-all">Chọn tất cả</button>
+            <button class="btn-primary btn-sm" id="btn-doc2docx-run">🔄 Chuyển đã chọn sang .docx</button>
+          </div>
+        </div>
+        <div style="max-height:300px; overflow:auto; display:flex; flex-direction:column; gap:6px; border:1px solid var(--border-color); padding:8px; border-radius:8px;">
+          ${oldDocs.map((d, i) => `
+            <label style="display:flex; align-items:center; gap:8px; font-size:13px; cursor:pointer;">
+              <input type="checkbox" class="d2d-chk" data-id="${d.id}" ${i < 10 ? 'checked' : ''}>
+              <span>${escapeHtml(d.name)} <span style="color:var(--text-muted); font-size:11.5px;">(${escapeHtml(d.category)})</span></span>
+            </label>
+          `).join('')}
+        </div>
+        <div id="doc2docx-status" style="font-size:13px; font-weight:700;"></div>
+      `;
+      $('btn-doc2docx-all').onclick = () => document.querySelectorAll('.d2d-chk').forEach(c => c.checked = true);
+      $('btn-doc2docx-run').onclick = async () => {
+        const ids = Array.from(document.querySelectorAll('.d2d-chk:checked')).map(c => c.dataset.id);
+        if (ids.length === 0) return;
+        $('btn-doc2docx-run').disabled = true;
+        $('doc2docx-status').textContent = `Đang chuyển ${ids.length} file bằng Microsoft Word...`;
+        const payload = ids.map(id => {
+          const d = state.docs.find(x => x.id === id);
+          return {
+            id: d.id,
+            fullPath: d.fullPath || [d.rootFolder || state.nativeRootPath, ...getDocPathParts(d), d.name].join('\\'),
+            rootFolder: d.rootFolder || state.nativeRootPath
+          };
+        });
+        const resList = await window.ElectronBridge.batchConvertDocToDocx(payload);
+        let okCnt = 0;
+        for (const r of resList) {
+          if (r.ok) {
+            const doc = state.docs.find(x => x.id === r.id);
+            if (doc) {
+              doc.name = r.newName;
+              doc.ext = 'docx';
+              doc.fullPath = r.newPath;
+              okCnt++;
+            }
+          }
+        }
+        await saveIndexToDisk();
+        renderAll();
+        $('doc2docx-status').innerHTML = `<span style="color:var(--success);">✔ Đã chuyển xong ${okCnt}/${ids.length} file sang .docx (bản .doc gốc đã cất vào _Backup_DOC).</span>`;
+        $('btn-doc2docx-run').disabled = false;
+      };
     } else if (toolKey === 'related') {
       titleEl.textContent = '6. Gợi ý văn bản liên quan';
       bodyEl.innerHTML = `
@@ -4763,8 +4942,18 @@
       const otaCfg = await window.ElectronBridge.getOtaConfig();
       if (otaCfg && otaCfg.repo) $('ota-repo-input').value = otaCfg.repo;
 
-      window.ElectronBridge.onFolderChanged(() => {
-        rescanFolder(true);
+      window.ElectronBridge.onFolderChanged(async (info) => {
+        await rescanFolder(true);
+        // Nếu đang mở xem trước đúng file vừa được sửa (Ctrl+S trong Word) -> tự làm mới bản xem trước ngay!
+        if ($('preview-modal').classList.contains('open') && state.currentPreviewDocId && info && info.filename) {
+          const curDoc = state.docs.find(d => d.id === state.currentPreviewDocId);
+          if (curDoc && info.filename.toLowerCase().includes(curDoc.name.toLowerCase())) {
+            const fullP = curDoc.fullPath || [curDoc.rootFolder || state.nativeRootPath, ...getDocPathParts(curDoc), curDoc.name].join('\\');
+            await window.ElectronBridge.invalidatePreviewCache(fullP);
+            await openPreview(curDoc.id);
+            showToast('🔄 Đã tự cập nhật bản xem trước mới vừa lưu!');
+          }
+        }
       });
 
       window.ElectronBridge.onOtaProgress((prog) => {

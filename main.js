@@ -537,3 +537,242 @@ ipcMain.handle('activate-license', (_e, keyInput) => {
     return { ok: false, error: 'Không lưu được thông tin bản quyền: ' + e.message };
   }
 });
+
+// ==================== 4 TÍNH NĂNG NĐ 30 & WORD COM ====================
+function runWordPs(psScript, envVars = {}, timeoutMs = 45000) {
+  const { execFile } = require('child_process');
+  const encodedCmd = Buffer.from(psScript, 'utf16le').toString('base64');
+  return new Promise((resolve, reject) => {
+    execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand', encodedCmd], {
+      timeout: timeoutMs,
+      env: { ...process.env, ...envVars }
+    }, (err, stdout, stderr) => {
+      if (err) reject(new Error(stderr || err.message));
+      else resolve(stdout || '');
+    });
+  });
+}
+
+ipcMain.handle('invalidate-preview-cache', (_e, fullPath) => {
+  try {
+    const cacheDir = path.join(app.getPath('userData'), 'doc_preview_cache');
+    if (fs.existsSync(cacheDir)) {
+      const crypto = require('crypto');
+      const st = fs.existsSync(fullPath) ? fs.statSync(fullPath) : null;
+      if (st) {
+        const key = crypto.createHash('md5').update(`${fullPath}_${st.mtimeMs}_${st.size}`).digest('hex');
+        const p = path.join(cacheDir, `${key}.pdf`);
+        if (fs.existsSync(p)) fs.unlinkSync(p);
+      }
+    }
+  } catch (e) {}
+  return true;
+});
+
+// 1. Chuẩn hóa lề & thể thức theo Nghị định 30/2020/NĐ-CP
+ipcMain.handle('format-nd30-word', async (_e, fullPath, overwrite = false) => {
+  try {
+    if (!fullPath || !fs.existsSync(fullPath)) return { ok: false, error: 'Không tìm thấy file gốc trên máy.' };
+    const ext = path.extname(fullPath);
+    const dir = path.dirname(fullPath);
+    const base = path.basename(fullPath, ext);
+    const outPath = overwrite ? fullPath : path.join(dir, `${base}_ChuanND30.docx`);
+
+    const ps = `
+      $ErrorActionPreference = 'Stop'
+      $inP = $env:QLVB_IN
+      $outP = $env:QLVB_OUT
+      $word = $null; $doc = $null
+      try {
+        $word = New-Object -ComObject Word.Application
+        $word.Visible = $false
+        $word.DisplayAlerts = 0
+        $doc = $word.Documents.Open($inP)
+        foreach ($sec in $doc.Sections) {
+          $ps = $sec.PageSetup
+          $ps.PaperSize = 7 # wdPaperA4
+          $ps.TopMargin = $word.MillimetersToPoints(20)
+          $ps.BottomMargin = $word.MillimetersToPoints(20)
+          $ps.LeftMargin = $word.MillimetersToPoints(30)
+          $ps.RightMargin = $word.MillimetersToPoints(15)
+        }
+        foreach ($p in $doc.Paragraphs) {
+          $p.Range.Font.Name = 'Times New Roman'
+          if ($p.Range.Tables.Count -eq 0) {
+            if ($p.Range.Font.Size -lt 12 -or $p.Range.Font.Size -gt 16) {
+              # giữ cỡ tiêu đề lớn nếu >16, còn chữ thường chuẩn hóa 14pt
+            } else {
+              $p.Range.Font.Size = 14
+            }
+            $p.SpaceAfter = 6
+            $p.LineSpacingRule = 5 # wdLineSpaceMultiple
+            $p.LineSpacing = $word.LinesToPoints(1.15)
+            # Chỉ thụt đầu dòng 1.27cm cho đoạn căn trái/đều không phải tiêu đề căn giữa
+            if ($p.Alignment -eq 0 -or $p.Alignment -eq 3) {
+              $p.FirstLineIndent = $word.CentimetersToPoints(1.27)
+            }
+          }
+        }
+        $doc.SaveAs2($outP, 16)
+      } finally {
+        if ($doc) { try { $doc.Close($false) } catch {} }
+        if ($word) { try { $word.Quit() } catch {} }
+      }
+    `;
+    await runWordPs(ps, { QLVB_IN: fullPath, QLVB_OUT: outPath }, 45000);
+    return { ok: true, outPath };
+  } catch (err) {
+    return { ok: false, error: 'Lỗi chuẩn hóa NĐ 30: ' + err.message };
+  }
+});
+
+// 2. Tạo nhanh văn bản mới từ mẫu chuẩn NĐ 30
+ipcMain.handle('create-nd30-template', async (_e, opts) => {
+  try {
+    const { rootPath, relParts, fileName, kind, parentOrg, orgName, docNum, placeDate, titleText } = opts || {};
+    if (!rootPath) return { ok: false, error: 'Chưa chọn thư mục lưu.' };
+    const targetDir = path.join(rootPath, ...(relParts || []));
+    fs.mkdirSync(targetDir, { recursive: true });
+    const outPath = path.join(targetDir, fileName);
+
+    const ps = `
+      $ErrorActionPreference = 'Stop'
+      $outP = $env:QLVB_OUT
+      $parentOrg = $env:QLVB_PARENT
+      $orgName = $env:QLVB_ORG
+      $docNum = $env:QLVB_NUM
+      $placeDate = $env:QLVB_DATE
+      $kind = $env:QLVB_KIND
+      $titleText = $env:QLVB_TITLE
+
+      $word = $null; $doc = $null
+      try {
+        $word = New-Object -ComObject Word.Application
+        $word.Visible = $false
+        $word.DisplayAlerts = 0
+        $doc = $word.Documents.Add()
+        $ps = $doc.PageSetup
+        $ps.PaperSize = 7
+        $ps.TopMargin = $word.MillimetersToPoints(20)
+        $ps.BottomMargin = $word.MillimetersToPoints(20)
+        $ps.LeftMargin = $word.MillimetersToPoints(30)
+        $ps.RightMargin = $word.MillimetersToPoints(15)
+
+        $doc.Content.Font.Name = 'Times New Roman'
+        $doc.Content.Font.Size = 14
+
+        $rng = $doc.Range(0, 0)
+        $tbl = $doc.Tables.Add($rng, 2, 2)
+        $tbl.Borders.Enable = 0
+        $tbl.Columns.Item(1).Width = $word.MillimetersToPoints(72)
+        $tbl.Columns.Item(2).Width = $word.MillimetersToPoints(93)
+
+        $c11 = $tbl.Cell(1, 1).Range
+        $c11.Text = "$parentOrg\`n$orgName"
+        $c11.ParagraphFormat.Alignment = 1
+        $c11.Font.Size = 12
+        $c11.Paragraphs.Item(2).Range.Font.Bold = 1
+
+        $c12 = $tbl.Cell(1, 2).Range
+        $c12.Text = "CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM\`nĐộc lập - Tự do - Hạnh phúc"
+        $c12.ParagraphFormat.Alignment = 1
+        $c12.Font.Bold = 1
+        $c12.Paragraphs.Item(1).Range.Font.Size = 12
+        $c12.Paragraphs.Item(2).Range.Font.Size = 13
+        $c12.Paragraphs.Item(2).Range.Font.Underline = 1
+
+        $c21 = $tbl.Cell(2, 1).Range
+        $c21.Text = "Số: $docNum"
+        $c21.ParagraphFormat.Alignment = 1
+        $c21.Font.Size = 13
+
+        $c22 = $tbl.Cell(2, 2).Range
+        $c22.Text = "$placeDate"
+        $c22.ParagraphFormat.Alignment = 1
+        $c22.Font.Size = 13
+        $c22.Font.Italic = 1
+
+        $endRng = $doc.Range($doc.Content.End - 1, $doc.Content.End - 1)
+        $endRng.InsertParagraphAfter()
+        $endRng.Collapse(0)
+        $endRng.Text = "$kind\`n$titleText\`n"
+        $endRng.ParagraphFormat.Alignment = 1
+        $endRng.Font.Bold = 1
+        $endRng.Font.Size = 14
+        $endRng.InsertParagraphAfter()
+        $bodyRng = $doc.Range($doc.Content.End - 1, $doc.Content.End - 1)
+        $bodyRng.Text = "Kính gửi: ....................................................\`n\`nNội dung văn bản..."
+        $bodyRng.ParagraphFormat.Alignment = 3
+        $bodyRng.Font.Bold = 0
+        $bodyRng.Font.Size = 14
+
+        $doc.SaveAs2($outP, 16)
+      } finally {
+        if ($doc) { try { $doc.Close($false) } catch {} }
+        if ($word) { try { $word.Quit() } catch {} }
+      }
+    `;
+    await runWordPs(ps, {
+      QLVB_OUT: outPath,
+      QLVB_PARENT: parentOrg || 'CƠ QUAN CHỦ QUẢN',
+      QLVB_ORG: orgName || 'CƠ QUAN BAN HÀNH',
+      QLVB_NUM: docNum || '.../...',
+      QLVB_DATE: placeDate || '..., ngày ... tháng ... năm 2026',
+      QLVB_KIND: String(kind || 'CÔNG VĂN').toUpperCase(),
+      QLVB_TITLE: titleText || 'V/v ...'
+    }, 30000);
+
+    await shell.openPath(outPath);
+    return { ok: true, outPath };
+  } catch (err) {
+    return { ok: false, error: 'Không tạo được mẫu NĐ 30: ' + err.message };
+  }
+});
+
+// 3. Chuyển đổi hàng loạt .doc -> .docx an toàn (sao lưu bản .doc cũ vào _Backup_DOC)
+ipcMain.handle('batch-convert-doc-to-docx', async (_e, items) => {
+  const results = [];
+  if (!Array.isArray(items) || items.length === 0) return results;
+  for (const item of items) {
+    const fullPath = item.fullPath;
+    if (!fullPath || !fs.existsSync(fullPath) || !fullPath.toLowerCase().endsWith('.doc')) {
+      results.push({ id: item.id, ok: false, error: 'File không hợp lệ' });
+      continue;
+    }
+    try {
+      const dir = path.dirname(fullPath);
+      const base = path.basename(fullPath, path.extname(fullPath));
+      const newPath = path.join(dir, `${base}.docx`);
+      const backupDir = path.join(item.rootFolder || dir, '_Backup_DOC');
+      fs.mkdirSync(backupDir, { recursive: true });
+      const backupPath = path.join(backupDir, path.basename(fullPath));
+
+      const ps = `
+        $ErrorActionPreference = 'Stop'
+        $inP = $env:QLVB_IN
+        $outP = $env:QLVB_OUT
+        $word = $null; $doc = $null
+        try {
+          $word = New-Object -ComObject Word.Application
+          $word.Visible = $false
+          $word.DisplayAlerts = 0
+          $doc = $word.Documents.Open($inP, $false, $true)
+          $doc.SaveAs2($outP, 16)
+        } finally {
+          if ($doc) { try { $doc.Close($false) } catch {} }
+          if ($word) { try { $word.Quit() } catch {} }
+        }
+      `;
+      await runWordPs(ps, { QLVB_IN: fullPath, QLVB_OUT: newPath }, 30000);
+      if (fs.existsSync(newPath)) {
+        fs.renameSync(fullPath, backupPath);
+        results.push({ id: item.id, ok: true, newPath, newName: `${base}.docx`, backupPath });
+      } else {
+        results.push({ id: item.id, ok: false, error: 'Không xuất được .docx' });
+      }
+    } catch (err) {
+      results.push({ id: item.id, ok: false, error: err.message });
+    }
+  }
+  return results;
+});

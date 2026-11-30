@@ -25,6 +25,11 @@
   - Thêm nút `🔓 Kết nối lại thư mục để xem chuẩn bản gốc` ngay trong khung xem trước nếu trình duyệt chưa cấp lại quyền đọc đĩa sau F5.
   - Hỗ trợ chọn trực tiếp thư mục có sẵn trên máy (lưu `diskParts` vị trí thật trên đĩa để quét, tìm kiếm, xem trước và mở file gốc tại chỗ mà không nhân đôi file/thư mục).
   - Chỉ giữ nút Đóng và `Mở file gốc`, không có nút tải xuống.
+- **Bản v1.2.0 — Trọn bộ 4 tính năng Nghị định 30 & Word COM (30/11/2026)**:
+  - **Chuẩn hóa NĐ 30/2020/NĐ-CP** (`format-nd30-word`): Khổ A4, lề `20-20-30-15mm`, Times New Roman 14pt, giãn dòng 1.15, thụt đầu dòng 1.27cm (cho phép tạo bản mới `_ChuanND30.docx` hoặc lưu đè).
+  - **Tự làm mới bản xem trước khi sửa Word (`Ctrl+S`)** + nút `🔄 Làm mới`.
+  - **Tạo nhanh văn bản mẫu chuẩn NĐ 30** (Công văn, Báo cáo, Kế hoạch, Tờ trình, Quyết định).
+  - **Đổi `.doc` cũ sang `.docx` hàng loạt** (sao lưu `.doc` gốc vào `_Backup_DOC`).
 - **Bản v1.1.4 — Xem trước .doc/.docx chuẩn 100% từng pixel qua Word-to-PDF (30/11/2026)**:
   - `main.js` dùng Microsoft Word chạy ngầm xuất tạm `.doc` / `.docx` sang `.pdf` (`SaveAs2(..., 17)`) vào `userData/doc_preview_cache/` rồi render qua `pdf.js` (giữ nguyên 100% font Times New Roman, đường kẻ, bảng biểu, lề, căn chỉnh).
   - Đã đóng gói `QUẢN LÝ VĂN BẢN Setup 1.1.4.exe` và phát hành OTA `v1.1.4` lên GitHub.

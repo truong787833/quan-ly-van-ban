@@ -23,5 +23,10 @@ contextBridge.exposeInMainWorld('ElectronBridge', {
   onOtaProgress: (cb) => ipcRenderer.on('ota-progress', (_e, info) => cb(info)),
   // Bản quyền theo máy (khớp delicate-blini-4949e6.netlify.app)
   getLicenseStatus: () => ipcRenderer.invoke('get-license-status'),
-  activateLicense: (key) => ipcRenderer.invoke('activate-license', key)
+  activateLicense: (key) => ipcRenderer.invoke('activate-license', key),
+  // 4 tính năng NĐ 30 & Word COM
+  formatNd30Word: (fullPath, overwrite) => ipcRenderer.invoke('format-nd30-word', fullPath, overwrite),
+  createNd30Template: (opts) => ipcRenderer.invoke('create-nd30-template', opts),
+  batchConvertDocToDocx: (items) => ipcRenderer.invoke('batch-convert-doc-to-docx', items),
+  invalidatePreviewCache: (fullPath) => ipcRenderer.invoke('invalidate-preview-cache', fullPath)
 });
