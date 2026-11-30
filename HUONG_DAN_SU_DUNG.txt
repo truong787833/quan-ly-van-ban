@@ -1,0 +1,29 @@
+============================================================
+HƯỚNG DẪN SỬ DỤNG NHANH — PHẦN MỀM QUẢN LÝ VĂN BẢN
+============================================================
+
+1. LƯU Ý KHI MỞ LẦN ĐẦU TRÊN WINDOWS:
+   - Nếu Windows hiện bảng xanh "Windows protected your PC"
+     (SmartScreen), anh/chị chỉ cần bấm dòng chữ nhỏ "More info"
+     (Thông tin thêm) rồi bấm nút "Run anyway" (Vẫn chạy).
+   - Ở lần mở đầu tiên, màn hình Bản quyền sẽ hiện "MÃ THIẾT BỊ"
+     (dạng KEY-XXXX-XXXX). Anh/chị bấm "Copy mã" gửi cho người bán
+     để nhận Mã kích hoạt nhập vào và bấm Enter.
+
+2. CÁCH DÙNG TRONG 3 BƯỚC:
+   - Bước 1: Bấm "Chọn Thư Mục Văn Bản" ở góc trên bên trái để chọn
+     thư mục chứa tài liệu trên máy tính của anh/chị. Phần mềm sẽ
+     tự quét toàn bộ file bên trong (không nhân đôi file).
+   - Bước 2: Muốn thêm văn bản mới, bấm "Tải lên" (hoặc kéo thả file
+     vào khung). App tự đoán ngày và tự xếp vào đúng danh mục.
+   - Bước 3: Gõ từ khóa vào ô tìm kiếm (chọn tìm "Theo tên văn bản"
+     hoặc "Trong nội dung"), bấm "Xem trước" để kiểm tra đúng file
+     rồi bấm "Mở file gốc" để mở thẳng bằng Word / Excel / PDF.
+
+3. CẬP NHẬT TÍNH NĂNG MỚI (OTA):
+   - Khi có bản mới, bấm nút "Cập nhật OTA" trên thanh trên cùng ->
+     bấm "Tải & Cập nhật ngay", phần mềm tự cập nhật và mở lại.
+
+* Bảo mật: 100% văn bản và ghi chú chỉ lưu trên máy tính của bạn,
+  tuyệt đối không gửi bất kỳ tài liệu nào ra ngoài internet.
+============================================================

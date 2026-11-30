@@ -1123,6 +1123,25 @@
 </head>
 <body data-theme="default" data-pattern="none">
 
+<!-- MÀN HÌNH KÍCH HOẠT BẢN QUYỀN THEO MÁY -->
+<div id="license-lock-screen" class="pin-lock-screen" style="z-index:2500;">
+  <div class="pin-box" style="max-width:440px;">
+    <img src="assets/icon.png" alt="Logo" style="width:54px; height:54px; border-radius:12px; margin:0 auto; object-fit:cover;" onerror="this.style.display='none'">
+    <h2 style="margin:0; font-size:19px;">QUẢN LÝ VĂN BẢN — Kích hoạt Bản quyền</h2>
+    <p style="margin:0; font-size:13px; color:var(--text-muted);">Ứng dụng bảo vệ bản quyền theo từng máy tính. Gửi <strong>Mã thiết bị</strong> dưới đây cho quản trị viên để nhận Mã kích hoạt.</p>
+    <div style="background:var(--bg-subtle); border:1px solid var(--border-color); border-radius:10px; padding:10px; display:flex; align-items:center; justify-content:space-between; gap:8px;">
+      <div style="text-align:left;">
+        <div style="font-size:11.5px; color:var(--text-muted); font-weight:700;">MÃ THIẾT BỊ CỦA MÁY NÀY:</div>
+        <div id="lic-device-id" style="font-size:16px; font-weight:800; color:var(--primary); letter-spacing:1px;">KEY-....</div>
+      </div>
+      <button type="button" class="btn-sm" id="btn-copy-device-id">📋 Copy mã</button>
+    </div>
+    <input type="text" id="lic-key-input" placeholder="Nhập mã kích hoạt (KEY-ACT-... hoặc KEY-EXP-...)" style="text-align:center; font-size:14px; font-weight:700; text-transform:uppercase;">
+    <div id="lic-err-msg" style="color:var(--danger); font-size:12.5px; font-weight:700; min-height:18px;"></div>
+    <button type="button" class="btn-primary" id="btn-activate-lic">🔓 Kích hoạt bản quyền</button>
+  </div>
+</div>
+
 <!-- MÀN HÌNH KHÓA PIN -->
 <div id="pin-lock-screen" class="pin-lock-screen">
   <div class="pin-box">
@@ -4510,6 +4529,19 @@
   if (isElectron) {
     $('btn-ota-modal').style.display = '';
     (async function initElectron() {
+      // Kiểm tra bản quyền theo máy
+      if (window.ElectronBridge.getLicenseStatus) {
+        const lic = await window.ElectronBridge.getLicenseStatus();
+        $('lic-device-id').textContent = lic.deviceId || 'KEY-UNKNOWN';
+        if (!lic.licensed) {
+          $('lic-err-msg').textContent = lic.error || '';
+          $('license-lock-screen').classList.add('open');
+          setTimeout(() => $('lic-key-input').focus(), 80);
+        } else {
+          $('license-lock-screen').classList.remove('open');
+        }
+      }
+
       const info = await window.ElectronBridge.getAppInfo();
       if (info && info.version) {
         $('ota-current-ver').textContent = 'v' + info.version;
@@ -4540,6 +4572,29 @@
 
     let pendingOtaZipUrl = '';
     let pendingOtaVersion = '';
+
+    $('btn-copy-device-id').addEventListener('click', async () => {
+      const code = $('lic-device-id').textContent;
+      try { await navigator.clipboard.writeText(code); } catch (e) {}
+      showToast(`Đã copy Mã thiết bị: ${code}`);
+    });
+
+    async function doActivateLicense() {
+      const key = $('lic-key-input').value.trim();
+      const res = await window.ElectronBridge.activateLicense(key);
+      if (res.ok) {
+        $('license-lock-screen').classList.remove('open');
+        $('lic-err-msg').textContent = '';
+        showToast(`Kích hoạt bản quyền thành công (${res.label})!`);
+      } else {
+        $('lic-err-msg').textContent = res.error || 'Mã kích hoạt không hợp lệ.';
+        $('lic-key-input').select();
+      }
+    }
+    $('btn-activate-lic').addEventListener('click', doActivateLicense);
+    $('lic-key-input').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); doActivateLicense(); }
+    });
     $('btn-ota-modal').addEventListener('click', () => {
       if (!$('ota-repo-input').value.trim()) {
         $('ota-repo-input').value = 'truong787833/quan-ly-van-ban';

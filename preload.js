@@ -20,5 +20,8 @@ contextBridge.exposeInMainWorld('ElectronBridge', {
   saveOtaConfig: (cfg) => ipcRenderer.invoke('save-ota-config', cfg),
   checkOtaUpdate: (repoOrUrl) => ipcRenderer.invoke('check-ota-update', repoOrUrl),
   applyOtaUpdate: (zipUrl, newVersion) => ipcRenderer.invoke('apply-ota-update', zipUrl, newVersion),
-  onOtaProgress: (cb) => ipcRenderer.on('ota-progress', (_e, info) => cb(info))
+  onOtaProgress: (cb) => ipcRenderer.on('ota-progress', (_e, info) => cb(info)),
+  // Bản quyền theo máy (khớp delicate-blini-4949e6.netlify.app)
+  getLicenseStatus: () => ipcRenderer.invoke('get-license-status'),
+  activateLicense: (key) => ipcRenderer.invoke('activate-license', key)
 });

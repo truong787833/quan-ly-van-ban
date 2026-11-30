@@ -440,3 +440,93 @@ ipcMain.handle('apply-ota-update', async (_e, zipUrl, newVersion) => {
     return { ok: false, error: 'Lỗi cập nhật OTA: ' + err.message };
   }
 });
+
+// ==================== BẢN QUYỀN THEO MÁY (ĐỒNG BỘ DELICATE-BLINI-4949E6) ====================
+const MASTER_LICENSE_SALT = 'KEY_CO_GIAO_OI_DEEPMIND_2026_MASTER_SECRET_KEY';
+
+function getMachineDeviceId() {
+  const os = require('os');
+  const crypto = require('crypto');
+  let raw = `${os.hostname()}|${os.platform()}|${os.arch()}|${(os.cpus()[0] && os.cpus()[0].model) || ''}`;
+  try {
+    const { execSync } = require('child_process');
+    const guid = execSync('reg query "HKLM\\SOFTWARE\\Microsoft\\Cryptography" /v MachineGuid', { encoding: 'utf8', timeout: 3000 });
+    if (guid) raw += '|' + guid.trim();
+  } catch (e) {
+    const nets = os.networkInterfaces();
+    const macs = Object.values(nets).flat().filter(n => n && !n.internal && n.mac && n.mac !== '00:00:00:00:00:00').map(n => n.mac).sort().join(',');
+    raw += '|' + macs;
+  }
+  const h = crypto.createHash('sha256').update(raw).digest('hex').toUpperCase();
+  return `KEY-${h.slice(0, 4)}-${h.slice(4, 8)}`;
+}
+
+function verifyLicenseKey(deviceId, keyInput) {
+  const crypto = require('crypto');
+  const cleanId = String(deviceId || '').trim().toUpperCase();
+  const key = String(keyInput || '').trim().toUpperCase();
+  if (!cleanId || !key) return { valid: false, error: 'Vui lòng nhập mã kích hoạt.' };
+
+  // 1. Kiểm tra key vĩnh viễn: KEY-ACT-XXXX-XXXX-XXXX
+  const lifePayload = `${cleanId}:LIFETIME:${MASTER_LICENSE_SALT}`;
+  const lifeHash = crypto.createHash('sha256').update(lifePayload).digest('hex').toUpperCase();
+  const expectedLife = `KEY-ACT-${lifeHash.slice(0, 4)}-${lifeHash.slice(4, 8)}-${lifeHash.slice(8, 12)}`;
+  if (key === expectedLife) {
+    return { valid: true, type: 'LIFETIME', label: 'Vĩnh viễn (Trọn đời máy)' };
+  }
+
+  // 2. Kiểm tra key có thời hạn: KEY-EXP-<HEX>-XXXX-XXXX
+  const m = key.match(/^KEY-EXP-([0-9A-F]+)-([0-9A-F]{4})-([0-9A-F]{4})$/);
+  if (m) {
+    const expiryHex = m[1];
+    const expPayload = `${cleanId}:${expiryHex}:${MASTER_LICENSE_SALT}`;
+    const expHash = crypto.createHash('sha256').update(expPayload).digest('hex').toUpperCase();
+    if (m[2] === expHash.slice(0, 4) && m[3] === expHash.slice(4, 8)) {
+      const expiryMs = parseInt(expiryHex, 16);
+      if (Date.now() > expiryMs) {
+        return { valid: false, error: 'Mã bản quyền đã hết hạn sử dụng. Vui lòng gia hạn mã mới.' };
+      }
+      const d = new Date(expiryMs);
+      const dateStr = `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
+      return { valid: true, type: 'EXPIRY', expiryMs, label: `Có thời hạn đến ${dateStr}` };
+    }
+  }
+
+  return { valid: false, error: 'Mã kích hoạt không đúng hoặc không khớp với Mã thiết bị của máy này.' };
+}
+
+function getLicenseFilePath() {
+  return path.join(app.getPath('userData'), 'license.json');
+}
+
+ipcMain.handle('get-license-status', () => {
+  const deviceId = getMachineDeviceId();
+  try {
+    const p = getLicenseFilePath();
+    if (fs.existsSync(p)) {
+      const data = JSON.parse(fs.readFileSync(p, 'utf8'));
+      const res = verifyLicenseKey(deviceId, data.key);
+      if (res.valid) {
+        return { licensed: true, deviceId, label: res.label, type: res.type };
+      }
+      return { licensed: false, deviceId, error: res.error || '' };
+    }
+  } catch (e) {}
+  return { licensed: false, deviceId, error: '' };
+});
+
+ipcMain.handle('activate-license', (_e, keyInput) => {
+  const deviceId = getMachineDeviceId();
+  const res = verifyLicenseKey(deviceId, keyInput);
+  if (!res.valid) return { ok: false, error: res.error };
+  try {
+    fs.writeFileSync(getLicenseFilePath(), JSON.stringify({
+      deviceId,
+      key: String(keyInput).trim().toUpperCase(),
+      activatedAt: new Date().toISOString()
+    }, null, 2), 'utf8');
+    return { ok: true, deviceId, label: res.label };
+  } catch (e) {
+    return { ok: false, error: 'Không lưu được thông tin bản quyền: ' + e.message };
+  }
+});

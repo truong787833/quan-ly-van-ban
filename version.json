@@ -1,6 +1,6 @@
 {
-  "version": "1.0.5",
+  "version": "1.0.6",
   "releaseDate": "2026-11-30",
-  "notes": "v1.0.5: Gộp triệt để mọi thẻ trùng tên cùng ngày hoặc cùng dung lượng (kể cả khác khoảng trắng / Unicode).",
+  "notes": "v1.0.6: Tích hợp kích hoạt bản quyền theo máy (tương thích delicate-blini-4949e6.netlify.app), kèm bản cài đặt Setup.exe và hướng dẫn sử dụng.",
   "otaUrl": "https://github.com/truong787833/quan-ly-van-ban/releases/latest/download/latest_ota_package.zip"
 }
