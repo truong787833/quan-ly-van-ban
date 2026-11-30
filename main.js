@@ -628,6 +628,7 @@ ipcMain.handle('format-nd30-word', async (_e, fullPath, overwrite = false) => {
     const dir = path.dirname(fullPath);
     const base = path.basename(fullPath, ext);
     const outPath = overwrite ? fullPath : path.join(dir, `${base}_ChuanND30.docx`);
+    const psOutPath = overwrite ? path.join(os.tmpdir(), `qlvb_nd30_ovr_${Date.now()}.docx`) : outPath;
     if (overwrite) {
       try {
         const fd = fs.openSync(fullPath, 'r+');
@@ -641,13 +642,12 @@ ipcMain.handle('format-nd30-word', async (_e, fullPath, overwrite = false) => {
       $ErrorActionPreference = 'Stop'
       $inP = $env:QLVB_IN
       $outP = $env:QLVB_OUT
-      $ro = ($env:QLVB_RO -eq '1')
       $word = $null; $doc = $null
       try {
         $word = New-Object -ComObject Word.Application
         $word.Visible = $false
         $word.DisplayAlerts = 0
-        $doc = $word.Documents.Open($inP, $false, $ro)
+        $doc = $word.Documents.Open($inP, $false, $true)
         foreach ($sec in $doc.Sections) {
           $ps = $sec.PageSetup
           $ps.PaperSize = 7 # wdPaperA4
@@ -748,7 +748,14 @@ ipcMain.handle('format-nd30-word', async (_e, fullPath, overwrite = false) => {
         if ($word) { try { $word.Quit() } catch {} }
       }
     `;
-    await runWordPs(ps, { QLVB_IN: fullPath, QLVB_OUT: outPath, QLVB_RO: overwrite ? '0' : '1' }, 45000);
+    try {
+      await runWordPs(ps, { QLVB_IN: fullPath, QLVB_OUT: psOutPath }, 45000);
+      if (overwrite && fs.existsSync(psOutPath)) {
+        fs.copyFileSync(psOutPath, outPath);
+      }
+    } finally {
+      if (overwrite) { try { fs.unlinkSync(psOutPath); } catch {} }
+    }
     return { ok: true, outPath };
   } catch (err) {
     return { ok: false, error: 'Lỗi chuẩn hóa NĐ 30: ' + err.message };

@@ -15,6 +15,8 @@
   - `SafeStorage` wrapper + in-memory fallback + Watchdog chống kẹt màn che.
 
 ## 2. Nhật ký câu lệnh & Quyết định của người dùng
+- **Bản v1.3.8 — Sửa dứt điểm Lưu đè file gốc khi Chuẩn hóa NĐ 30 (30/11/2026)**:
+  - Trong `format-nd30-word` (`main.js`), khi chọn `Lưu đè file gốc`, Word mở file chỉ đọc, xuất ra file tạm trong `os.tmpdir()`, đóng Word hoàn toàn rồi mới `fs.copyFileSync` đè lại file gốc — khắc phục 100% lỗi `SaveAs2` bị từ chối cấp phép trên chính file đang mở.
 - **Bản v1.3.7 — Sửa triệt để regex Chuẩn hóa NĐ 30 & test thành công trên file thật (30/11/2026)**:
   - Escape đầy đủ `\\s`, `\\t`, `\\d`, `\\.`, `\\(` trong `format-nd30-word` (`main.js`) để không bị JS template literal nuốt mất dấu `\`.
   - Cập nhật `runWordPs` trích xuất đúng nội dung `<S S="Error">` trước khi lọc XML để không bao giờ hiện `#< CLIXML` trống.
