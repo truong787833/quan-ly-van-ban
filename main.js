@@ -344,6 +344,34 @@ ipcMain.handle('check-ota-update', async (_e, repoOrUrl) => {
     const input = String(repoOrUrl || DEFAULT_GITHUB_REPO).trim();
     if (!input) return { ok: false, error: 'Chưa có địa chỉ kho GitHub.' };
 
+    const currentVersion = getAppVersion();
+
+    // Nếu nhập dạng owner/repo: ưu tiên gọi GitHub Releases API (tức thì, không bị cache 5 phút như raw.githubusercontent.com)
+    if (!input.startsWith('http://') && !input.startsWith('https://')) {
+      const cleanRepo = input.replace(/^\/+|\/+$/g, '');
+      try {
+        const apiBuf = await fetchUrl(`https://api.github.com/repos/${cleanRepo}/releases/latest?t=${Date.now()}`);
+        const rel = JSON.parse(apiBuf.toString('utf8'));
+        const remoteVersion = String(rel.tag_name || '').replace(/^v/i, '').trim();
+        const zipAsset = Array.isArray(rel.assets)
+          ? rel.assets.find(a => a.name === 'latest_ota_package.zip' || (a.name || '').endsWith('.zip'))
+          : null;
+        if (remoteVersion && zipAsset && zipAsset.browser_download_url) {
+          return {
+            ok: true,
+            currentVersion,
+            remoteVersion,
+            hasUpdate: compareSemver(remoteVersion, currentVersion) > 0,
+            notes: rel.body || rel.name || '',
+            releaseDate: (rel.published_at || '').slice(0, 10),
+            otaUrl: zipAsset.browser_download_url
+          };
+        }
+      } catch (apiErr) {
+        // Fallback sang raw version.json nếu API bị giới hạn
+      }
+    }
+
     let versionUrl = input;
     if (!input.startsWith('http://') && !input.startsWith('https://')) {
       const cleanRepo = input.replace(/^\/+|\/+$/g, '');
@@ -352,7 +380,6 @@ ipcMain.handle('check-ota-update', async (_e, repoOrUrl) => {
 
     const buf = await fetchUrl(versionUrl + `?t=${Date.now()}`);
     const remote = JSON.parse(buf.toString('utf8'));
-    const currentVersion = getAppVersion();
     const remoteVersion = String(remote.version || '').trim();
     const hasUpdate = compareSemver(remoteVersion, currentVersion) > 0;
 
