@@ -2357,7 +2357,16 @@
 
   function updateStorageStatusUI() {
     const badge = $('storage-status-badge');
-    if (state.rootHandle || (isElectron && state.nativeRootPath)) {
+    if (isElectron && state.nativeFolders && state.nativeFolders.length > 0) {
+      badge.className = 'storage-status connected';
+      if (state.nativeFolders.length === 1) {
+        badge.textContent = `Đã kết nối: ${state.nativeFolders[0]}`;
+        badge.title = state.nativeFolders[0];
+      } else {
+        badge.textContent = `Đã kết nối: ${state.nativeFolders.length} thư mục (${state.nativeFolders.map(p => p.split(/[\\/]/).pop()).join(', ')})`;
+        badge.title = state.nativeFolders.join('\n');
+      }
+    } else if (state.rootHandle || (isElectron && state.nativeRootPath)) {
       badge.className = 'storage-status connected';
       badge.textContent = `Đã kết nối: ${state.nativeRootPath || state.folderName} (thư mục bạn đã chọn)`;
     } else {
@@ -2370,43 +2379,58 @@
     if (isElectron) {
       const picked = await window.ElectronBridge.selectFolder();
       if (!picked) return;
-      state.nativeRootPath = picked.path;
+      if (!Array.isArray(state.nativeFolders)) {
+        state.nativeFolders = state.nativeRootPath ? [state.nativeRootPath] : [];
+      }
+
+      let replaceMode = false;
+      if (state.nativeFolders.length > 0 && !state.nativeFolders.includes(picked.path)) {
+        const onlyNew = await showNiceConfirm(
+          '📁 Thêm thư mục văn bản mới',
+          `<div style="background:var(--bg-subtle); padding:10px 12px; border-radius:8px; border:1px solid var(--border-color);">
+            Anh đang chọn thêm thư mục: <strong>"${escapeHtml(picked.path)}"</strong>
+          </div>
+          <p>• Bấm <strong>Gộp thêm thư mục này</strong> để dùng song song cả thư mục cũ và thư mục mới (không bị báo mất file cũ).<br>• Bấm <strong>Chỉ dùng thư mục mới</strong> để thay thế toàn bộ danh sách cũ.</p>`,
+          'Gộp thêm thư mục này',
+          'Chỉ dùng thư mục mới'
+        );
+        replaceMode = !onlyNew;
+      }
+
+      if (replaceMode) {
+        state.nativeFolders = [picked.path];
+        state.docs = [];
+        state.sessionFiles.clear();
+      } else if (!state.nativeFolders.includes(picked.path)) {
+        state.nativeFolders.push(picked.path);
+      }
+
+      state.nativeRootPath = state.nativeFolders[0];
       state.folderName = picked.name;
-      SafeStorage.set('qlvb_native_root', picked.path);
-      SafeStorage.set('qlvb_native_name', picked.name);
+      SafeStorage.setJSON('qlvb_native_folders', state.nativeFolders);
+      SafeStorage.set('qlvb_native_root', state.nativeRootPath);
+      SafeStorage.set('qlvb_native_name', state.folderName);
       updateStorageStatusUI();
 
       let loadedFromDisk = false;
-      const idxText = await window.ElectronBridge.readIndex(picked.path, INDEX_FILENAME);
-      if (idxText) {
-        try {
-          const data = JSON.parse(idxText);
-          if (Array.isArray(data.categories) && data.categories.length) state.categories = data.categories;
-          if (Array.isArray(data.docs)) state.docs = data.docs;
-          if (Array.isArray(data.registers)) state.registers = data.registers;
-          if (Array.isArray(data.trainingPlan)) state.trainingPlan = data.trainingPlan;
-          loadedFromDisk = true;
-        } catch (e) {}
-      } else if (state.docs.length > 0) {
-        const resetOld = await showNiceConfirm(
-          '📁 Chọn thư mục văn bản mới',
-          `<div style="background:var(--bg-subtle); padding:10px 12px; border-radius:8px; border:1px solid var(--border-color);">
-            Thư mục <strong>"${escapeHtml(picked.name)}"</strong> là thư mục mới (chưa có file mục lục).
-          </div>
-          <p>• Bấm <strong>Chỉ quét thư mục mới</strong> để làm sạch danh sách cũ và chỉ hiển thị các file trong <em>"${escapeHtml(picked.name)}"</em> (khuyên dùng).<br>• Bấm <strong>Gộp chung</strong> để giữ lại danh sách cũ.</p>`,
-          'Chỉ quét thư mục mới',
-          'Gộp chung'
-        );
-        if (resetOld) {
-          state.docs = [];
-          state.sessionFiles.clear();
+      if (replaceMode || state.docs.length === 0) {
+        const idxText = await window.ElectronBridge.readIndex(picked.path, INDEX_FILENAME);
+        if (idxText) {
+          try {
+            const data = JSON.parse(idxText);
+            if (Array.isArray(data.categories) && data.categories.length) state.categories = data.categories;
+            if (Array.isArray(data.docs)) state.docs = data.docs;
+            if (Array.isArray(data.registers)) state.registers = data.registers;
+            if (Array.isArray(data.trainingPlan)) state.trainingPlan = data.trainingPlan;
+            loadedFromDisk = true;
+          } catch (e) {}
         }
       }
 
       await rescanFolder(true);
       await saveIndexToDisk();
-      await window.ElectronBridge.watchFolder(picked.path);
-      showToast(loadedFromDisk ? `Đã kết nối & tải mục lục từ "${picked.name}"` : `Đã kết nối thư mục "${picked.name}"`);
+      await window.ElectronBridge.watchFolder(state.nativeRootPath);
+      showToast(loadedFromDisk ? `Đã kết nối & tải mục lục từ "${picked.name}"` : `Đã kết nối thư mục "${picked.name}" (đang quét ${state.nativeFolders.length} thư mục)`);
       return;
     }
     if (!window.showDirectoryPicker) {
@@ -2499,15 +2523,32 @@
   }
 
   async function rescanFolder(silent = false) {
-    if (isElectron && state.nativeRootPath) {
+    if (isElectron && ((state.nativeFolders && state.nativeFolders.length > 0) || state.nativeRootPath)) {
       deduplicateDocs();
-      const diskFiles = await window.ElectronBridge.scanFolder(state.nativeRootPath, INDEX_FILENAME);
-      const diskMap = new Map(diskFiles.map(item => [[...item.parts, item.name].join('/').toLowerCase(), item]));
+      const foldersToScan = (state.nativeFolders && state.nativeFolders.length > 0)
+        ? state.nativeFolders
+        : [state.nativeRootPath];
+
+      const diskFiles = [];
+      for (const folderP of foldersToScan) {
+        const list = await window.ElectronBridge.scanFolder(folderP, INDEX_FILENAME);
+        for (const item of list) {
+          item.rootFolder = folderP;
+          diskFiles.push(item);
+        }
+      }
+
+      const fullPathMap = new Map(diskFiles.map(item => [item.fullPath.replace(/\\/g, '/').normalize('NFC').toLowerCase(), item]));
+      const relPathMap = new Map(diskFiles.map(item => [[...item.parts, item.name].join('/').normalize('NFC').toLowerCase(), item]));
+
       for (const doc of state.docs) {
-        const expectedKey = [...getDocPathParts(doc), doc.name].join('/').toLowerCase();
-        if (diskMap.has(expectedKey)) {
+        const fpKey = (doc.fullPath || '').replace(/\\/g, '/').normalize('NFC').toLowerCase();
+        const relKey = [...getDocPathParts(doc), doc.name].join('/').normalize('NFC').toLowerCase();
+        const hit = (fpKey && fullPathMap.get(fpKey)) || relPathMap.get(relKey);
+        if (hit) {
           doc.missingOriginal = false;
-          doc.fullPath = diskMap.get(expectedKey).fullPath;
+          doc.fullPath = hit.fullPath;
+          doc.rootFolder = hit.rootFolder;
         } else {
           doc.missingOriginal = true;
           state.sessionFiles.delete(doc.id);
@@ -2559,7 +2600,8 @@
           textContent,
           missingOriginal: false,
           diskParts: item.parts,
-          fullPath: item.fullPath
+          fullPath: item.fullPath,
+          rootFolder: item.rootFolder
         });
         addedNames.push(item.name);
       }
@@ -4644,6 +4686,8 @@
     okBtn.onclick = () => {
       state.rootHandle = null;
       state.folderName = '';
+      state.nativeRootPath = '';
+      state.nativeFolders = [];
       state.docs = [];
       state.registers = [];
       state.trainingPlan = [];
@@ -4651,6 +4695,9 @@
       SafeStorage.remove('qlvb_docs');
       SafeStorage.remove('qlvb_registers');
       SafeStorage.remove('qlvb_training_plan');
+      SafeStorage.remove('qlvb_native_folders');
+      SafeStorage.remove('qlvb_native_root');
+      SafeStorage.remove('qlvb_native_name');
       IDBStore.del('handles', 'root');
       closeModal('confirm-danger-modal');
       selectView({ type: 'all' });
@@ -4707,9 +4754,18 @@
         $('ota-progress-text').textContent = (prog.percent || 0) + '%';
       });
 
+      const savedFolders = SafeStorage.getJSON('qlvb_native_folders', null);
       const savedRoot = SafeStorage.get('qlvb_native_root', '');
       const savedName = SafeStorage.get('qlvb_native_name', '');
-      if (savedRoot) {
+      if (Array.isArray(savedFolders) && savedFolders.length > 0) {
+        state.nativeFolders = savedFolders;
+        state.nativeRootPath = savedFolders[0];
+        state.folderName = savedName || savedFolders[0];
+        updateStorageStatusUI();
+        await rescanFolder(true);
+        await window.ElectronBridge.watchFolder(state.nativeRootPath);
+      } else if (savedRoot) {
+        state.nativeFolders = [savedRoot];
         state.nativeRootPath = savedRoot;
         state.folderName = savedName || savedRoot;
         updateStorageStatusUI();
