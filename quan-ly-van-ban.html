@@ -1274,6 +1274,7 @@
         <button id="btn-pin-setup">🔐 Đặt mã PIN</button>
         <button id="btn-lock-now" style="display:none;">🔒 Khóa ngay</button>
         <button id="btn-theme-modal">🎨 Nền &amp; giao diện</button>
+        <button id="btn-top-extra-tools" title="Mở / Gập bộ 8 công cụ thêm">🧰 Công cụ thêm</button>
         <button id="btn-ota-modal" style="display:none; position:relative;">
           🚀 Cập nhật OTA
           <span id="ota-red-dot" style="display:none; position:absolute; top:-4px; right:-4px; background:#dc2626; color:#fff; font-size:10px; font-weight:800; padding:1px 5px; border-radius:999px; border:2px solid #fff; box-shadow:0 0 0 2px rgba(220,38,38,0.35);">MỚI</span>
@@ -1370,6 +1371,7 @@
             <button class="btn-sm" id="btn-reclassify-other" style="flex:1 1 auto;">🔍 Tự xếp lại văn bản ở mục Khác</button>
             <button class="help-btn" onclick="showHelp('tuxeplai')" title="Giải thích">?</button>
           </div>
+          <button class="btn-sm" id="btn-reclassify-all" title="Quét toàn bộ tên văn bản để gợi ý chuyển về đúng mục (Khác, Kế hoạch, Báo cáo, Quyết định...)">🗂️ Quét xếp lại toàn bộ về đúng mục</button>
 
           <button class="btn-sm" id="btn-edit-keywords-modal">✏ Sửa từ khóa các danh mục</button>
 
@@ -1407,20 +1409,9 @@
         <button class="btn-primary" id="btn-dropzone-pick">Chọn file</button>
       </section>
 
-      <!-- DANH SÁCH VĂN BẢN -->
-      <section class="list-card">
-        <div class="list-header">
-          <h2 class="list-breadcrumb" id="list-breadcrumb">🔒 Tất cả văn bản</h2>
-          <div style="display:flex; flex-wrap:wrap; gap:6px; align-items:center;">
-            <button class="btn-sm" id="btn-toggle-view">🗂 Bảng / Thẻ</button>
-          </div>
-        </div>
-        <div id="doc-list-container"></div>
-      </section>
-
       <!-- CÔNG CỤ THÊM — CHỈ MỞ KHI CẦN (GẬP MẶC ĐỊNH) -->
-      <section class="collapsible-box" style="background:var(--bg-card);">
-        <button class="collapsible-trigger" onclick="toggleCollapsible('extra-tools-body', this)" style="background:var(--bg-card); padding:12px 14px; font-size:14px;">
+      <section class="collapsible-box" id="extra-tools-box" style="background:var(--bg-card);">
+        <button class="collapsible-trigger" id="extra-tools-trigger" onclick="toggleCollapsible('extra-tools-body', this)" style="background:var(--bg-card); padding:12px 14px; font-size:14px;">
           <span>🧰 Công cụ thêm — chỉ mở khi cần</span>
           <span>▸</span>
         </button>
@@ -1484,6 +1475,17 @@
             </div>
           </div>
         </div>
+      </section>
+
+      <!-- DANH SÁCH VĂN BẢN -->
+      <section class="list-card">
+        <div class="list-header">
+          <h2 class="list-breadcrumb" id="list-breadcrumb">🔒 Tất cả văn bản</h2>
+          <div style="display:flex; flex-wrap:wrap; gap:6px; align-items:center;">
+            <button class="btn-sm" id="btn-toggle-view">🗂 Bảng / Thẻ</button>
+          </div>
+        </div>
+        <div id="doc-list-container"></div>
       </section>
     </main>
   </div>
@@ -3254,6 +3256,49 @@
       `;
     }
     openModal('reclassify-modal');
+  });
+
+  $('btn-reclassify-all')?.addEventListener('click', () => {
+    const body = $('reclassify-body');
+    const suggestions = [];
+    state.docs.forEach(doc => {
+      const res = classifyDocument(doc.name, doc.textContent);
+      if (res.category && res.category !== doc.category && res.category !== 'Khác') {
+        suggestions.push({ doc, targetCat: res.category, reason: res.reason });
+      }
+    });
+    if (suggestions.length === 0) {
+      body.innerHTML = `<p>Đã quét toàn bộ ${state.docs.length} văn bản — tất cả đều đã nằm đúng mục theo tên &amp; từ khóa rồi!</p>`;
+      $('btn-apply-reclassify').style.display = 'none';
+    } else {
+      $('btn-apply-reclassify').style.display = '';
+      body.innerHTML = `
+        <p>Tìm thấy <strong>${suggestions.length}</strong> văn bản có thể xếp lại về đúng mục hơn (tích chọn file bạn đồng ý chuyển):</p>
+        <div style="display:flex; flex-direction:column; gap:8px;">
+          ${suggestions.map((s, i) => `
+            <label style="display:flex; gap:10px; align-items:flex-start; padding:10px; border:1px solid var(--border-color); border-radius:8px; background:var(--bg-subtle); cursor:pointer;">
+              <input type="checkbox" class="reclassify-chk" data-doc-id="${s.doc.id}" data-target="${escapeHtml(s.targetCat)}" checked style="margin-top:3px;">
+              <div>
+                <div style="font-weight:800;">${i + 1}. ${escapeHtml(s.doc.name)}</div>
+                <div style="font-size:12.5px; color:var(--primary); font-weight:700;">Đang ở: ${escapeHtml(s.doc.category)} ➔ Gợi ý chuyển sang: ${escapeHtml(s.targetCat)} (${escapeHtml(s.reason)})</div>
+              </div>
+            </label>
+          `).join('')}
+        </div>
+      `;
+    }
+    openModal('reclassify-modal');
+  });
+
+  $('btn-top-extra-tools')?.addEventListener('click', () => {
+    const bodyEl = $('extra-tools-body');
+    const trigEl = $('extra-tools-trigger');
+    if (bodyEl && trigEl) {
+      toggleCollapsible('extra-tools-body', trigEl);
+      if (bodyEl.classList.contains('open')) {
+        $('extra-tools-box')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    }
   });
 
   $('btn-apply-reclassify').addEventListener('click', async () => {

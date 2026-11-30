@@ -15,6 +15,9 @@
   - `SafeStorage` wrapper + in-memory fallback + Watchdog chống kẹt màn che.
 
 ## 2. Nhật ký câu lệnh & Quyết định của người dùng
+- **Bản v1.3.2 — Đưa Công cụ thêm lên trên & nút Quét xếp lại toàn bộ văn bản (30/11/2026)**:
+  - Thêm nút `🧰 Công cụ thêm` trên thanh trên cùng ngay trước `🚀 Cập nhật OTA`, và chuyển hộp `Công cụ thêm` lên ngay trên danh sách văn bản (vẫn gập mặc định).
+  - Thêm nút `🗂️ Quét xếp lại toàn bộ về đúng mục` trong `Quản lý danh mục` (có bảng xem trước duyệt từng file trước khi chuyển).
 - **Bản v1.3.1 — Hỗ trợ bảng HTML/role=table khi copy từ Gemini & tô đẹp bảng Word (30/11/2026)**:
   - Nâng cấp `paste` handler trên `#nd30-ai-body` hỗ trợ cả `<table>` lẫn `[role="table"]`, dùng `textContent` thay `innerText` trên DOM tách rời để không mất bảng khi quét chuột copy từ Gemini.
   - Tự động căn vừa bảng A4 (`AutoFitBehavior(2)`) và tô nền xám nhạt cho dòng tiêu đề bảng trong `create-nd30-template`.
