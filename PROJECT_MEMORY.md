@@ -25,6 +25,9 @@
   - Thêm nút `🔓 Kết nối lại thư mục để xem chuẩn bản gốc` ngay trong khung xem trước nếu trình duyệt chưa cấp lại quyền đọc đĩa sau F5.
   - Hỗ trợ chọn trực tiếp thư mục có sẵn trên máy (lưu `diskParts` vị trí thật trên đĩa để quét, tìm kiếm, xem trước và mở file gốc tại chỗ mà không nhân đôi file/thư mục).
   - Chỉ giữ nút Đóng và `Mở file gốc`, không có nút tải xuống.
+- **Bản v1.1.4 — Xem trước .doc/.docx chuẩn 100% từng pixel qua Word-to-PDF (30/11/2026)**:
+  - `main.js` dùng Microsoft Word chạy ngầm xuất tạm `.doc` / `.docx` sang `.pdf` (`SaveAs2(..., 17)`) vào `userData/doc_preview_cache/` rồi render qua `pdf.js` (giữ nguyên 100% font Times New Roman, đường kẻ, bảng biểu, lề, căn chỉnh).
+  - Đã đóng gói `QUẢN LÝ VĂN BẢN Setup 1.1.4.exe` và phát hành OTA `v1.1.4` lên GitHub.
 - **Bản v1.1.2 — Hỗ trợ quản lý & quét song song nhiều thư mục (30/11/2026)**:
   - Nâng cấp `state.nativeFolders` cho phép chọn thêm nhiều thư mục khác nhau trên máy tính mà vẫn giữ nguyên kết nối các thư mục cũ (không bị báo đỏ `"Không thấy file gốc trên máy"` khi gộp).
 - **Bản v1.1.0 — Chấm đỏ thông báo OTA tự động (30/11/2026)**:

@@ -230,20 +230,27 @@ ipcMain.handle('convert-doc-for-preview', async (_e, fullPath) => {
 
     if (!fs.existsSync(outPdfPath)) {
       const psScript = `
-        $word = $null; $doc = $null;
+        $ErrorActionPreference = 'Stop'
+        $inP = $env:QLVB_IN
+        $outP = $env:QLVB_OUT
+        $word = $null; $doc = $null
         try {
           $word = New-Object -ComObject Word.Application
           $word.Visible = $false
           $word.DisplayAlerts = 0
-          $doc = $word.Documents.Open('${fullPath.replace(/'/g, "''")}', $false, $true)
-          $doc.SaveAs2('${outPdfPath.replace(/'/g, "''")}', 17)
+          $doc = $word.Documents.Open($inP, $false, $true)
+          $doc.SaveAs2($outP, 17)
         } finally {
           if ($doc) { try { $doc.Close($false) } catch {} }
           if ($word) { try { $word.Quit() } catch {} }
         }
       `;
+      const encodedCmd = Buffer.from(psScript, 'utf16le').toString('base64');
       await new Promise((resolve, reject) => {
-        execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', psScript], { timeout: 30000 }, (err) => {
+        execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand', encodedCmd], {
+          timeout: 30000,
+          env: { ...process.env, QLVB_IN: fullPath, QLVB_OUT: outPdfPath }
+        }, (err) => {
           if (err) reject(err);
           else resolve();
         });
