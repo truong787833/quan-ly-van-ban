@@ -612,15 +612,85 @@ ipcMain.handle('format-nd30-word', async (_e, fullPath, overwrite = false) => {
         foreach ($p in $doc.Paragraphs) {
           $p.Range.Font.Name = 'Times New Roman'
           if ($p.Range.Tables.Count -eq 0) {
-            if ($p.Range.Font.Size -ge 12 -and $p.Range.Font.Size -le 15) {
-              $p.Range.Font.Size = 14
+            $rawTxt = $p.Range.Text
+            $txt = $rawTxt.Trim()
+            if ([string]::IsNullOrWhiteSpace($txt)) { continue }
+
+            # Xóa khoảng trắng / Tab thừa đầu dòng nếu người soạn trước đây đẩy tay bằng Space/Tab
+            if ($rawTxt -match '^[\s\t]+') {
+              $cleanTxt = $txt
+              $isBold = $p.Range.Font.Bold
+              $isItalic = $p.Range.Font.Italic
+              $p.Range.Text = $cleanTxt + "`r"
+              $p.Range.Font.Name = 'Times New Roman'
+              $p.Range.Font.Bold = $isBold
+              $p.Range.Font.Italic = $isItalic
             }
+
+            $p.LeftIndent = 0
+            $p.RightIndent = 0
+            $p.FirstLineIndent = 0
+            $p.SpaceBefore = 0
             $p.SpaceAfter = 6
             $p.LineSpacingRule = 5 # wdLineSpaceMultiple
             $p.LineSpacing = $word.LinesToPoints(1.15)
-            # Chỉ thụt đầu dòng 1.27cm cho đoạn văn dài thực sự (tránh làm lệch Quốc hiệu, Tiêu đề, mục I/1.2.3)
-            $txt = $p.Range.Text.Trim()
-            if (($p.Alignment -eq 0 -or $p.Alignment -eq 3) -and $txt.Length -gt 110 -and $p.LeftIndent -eq 0 -and -not $txt.StartsWith('1.') -and -not $txt.StartsWith('I.')) {
+
+            # 1. Quốc hiệu
+            if ($txt -match 'CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM') {
+              $p.Alignment = 1 # Center
+              $p.Range.Font.Size = 13
+              $p.Range.Font.Bold = 1
+              $p.Range.Font.Italic = 0
+              $p.SpaceAfter = 2
+            }
+            # 2. Tiêu ngữ
+            elseif ($txt -match 'Độc lập\s*-\s*Tự do\s*-\s*Hạnh phúc') {
+              $p.Alignment = 1 # Center
+              $p.Range.Font.Size = 14
+              $p.Range.Font.Bold = 1
+              $p.Range.Font.Underline = 1
+              $p.SpaceAfter = 6
+            }
+            # 3. Địa danh, ngày tháng năm
+            elseif ($txt -match 'ngày\s+[\d\.]+\s+tháng\s+[\d\.]+\s+năm\s+\d{4}') {
+              $p.Alignment = 2 # Right
+              $p.Range.Font.Size = 14
+              $p.Range.Font.Italic = 1
+              $p.Range.Font.Bold = 0
+              $p.SpaceAfter = 10
+            }
+            # 4. Tên loại / Tiêu đề văn bản (IN HOA toàn bộ và không bắt đầu bằng I./1.)
+            elseif (($txt -cmatch '^(BÁO CÁO|BẢN TỰ NHẬN XÉT|KẾ HOẠCH|TỜ TRÌNH|QUYẾT ĐỊNH|CÔNG VĂN|CHƯƠNG TRÌNH|THÔNG BÁO|GIẤY MỜI|BIÊN BẢN)') -or ($txt.Length -le 90 -and $txt -ceq $txt.ToUpper() -and $txt -match '[A-ZÀ-Ỹ]' -and $txt -notmatch '^(I|II|III|IV|V|VI|VII|VIII|IX|X)+\.')) {
+              $p.Alignment = 1 # Center
+              $p.Range.Font.Size = 14
+              $p.Range.Font.Bold = 1
+              $p.SpaceAfter = 4
+            }
+            # 5. Trích yếu / Đề nghị / Dòng trong ngoặc dưới tiêu đề
+            elseif ($txt -match '^(Đề nghị|V/v|Về việc|\(Ban hành kèm)') {
+              $p.Alignment = 1 # Center
+              $p.Range.Font.Size = 14
+              if ($txt.StartsWith('(')) { $p.Range.Font.Italic = 1; $p.Range.Font.Bold = 0 }
+              else { $p.Range.Font.Bold = 1 }
+              $p.SpaceAfter = 8
+            }
+            # 6. Mục La Mã lớn (I., II., III....)
+            elseif ($txt -match '^(I|II|III|IV|V|VI|VII|VIII|IX|X)+\.\s+') {
+              $p.Alignment = 0 # Left
+              $p.Range.Font.Size = 14
+              $p.Range.Font.Bold = 1
+              $p.SpaceBefore = 6
+            }
+            # 7. Các dòng thông tin ngắn (1. Họ và tên, Cấp bậc, Chức vụ...)
+            elseif ($txt -match '^(\d+\.|Họ và tên|Cấp [Bb]ậc|Chức vụ|Đơn vị|Kính gửi)') {
+              $p.Alignment = 0 # Left
+              $p.Range.Font.Size = 14
+              $p.FirstLineIndent = $word.CentimetersToPoints(1.27)
+            }
+            # 8. Đoạn văn nội dung bình thường -> Căn đều 2 bên, thụt đầu dòng 1.27cm
+            else {
+              $p.Alignment = 3 # Justify
+              $p.Range.Font.Size = 14
               $p.FirstLineIndent = $word.CentimetersToPoints(1.27)
             }
           }
