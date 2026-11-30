@@ -281,13 +281,13 @@ ipcMain.handle('watch-folder', async (_e, rootPath) => {
 });
 
 // ==================== GITHUB OTA UPDATER (SIÊU NHANH, CHỐNG LẶP, DỌN FILE TẠM) ====================
-function fetchUrl(url, redirectCount = 0) {
+function fetchUrl(url, redirectCount = 0, reportProgress = false) {
   return new Promise((resolve, reject) => {
     if (redirectCount > 6) return reject(new Error('Quá nhiều chuyển hướng HTTP.'));
     const lib = url.startsWith('https://') ? https : http;
     const req = lib.get(url, { headers: { 'User-Agent': 'QuanLyVanBan-OTA/1.0' } }, (res) => {
       if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
-        return resolve(fetchUrl(res.headers.location, redirectCount + 1));
+        return resolve(fetchUrl(res.headers.location, redirectCount + 1, reportProgress));
       }
       if (res.statusCode !== 200) {
         return reject(new Error(`HTTP ${res.statusCode}`));
@@ -298,7 +298,7 @@ function fetchUrl(url, redirectCount = 0) {
       res.on('data', (c) => {
         chunks.push(c);
         total += c.length;
-        if (mainWindow && !mainWindow.isDestroyed() && contentLen > 0) {
+        if (reportProgress && mainWindow && !mainWindow.isDestroyed() && contentLen > 0) {
           mainWindow.webContents.send('ota-progress', {
             percent: Math.min(95, Math.round((total / contentLen) * 100))
           });
@@ -377,7 +377,7 @@ ipcMain.handle('apply-ota-update', async (_e, zipUrl, newVersion) => {
     fs.mkdirSync(tempDir, { recursive: true });
     const zipPath = path.join(tempDir, 'latest_ota_package.zip');
 
-    const zipBuf = await fetchUrl(zipUrl);
+    const zipBuf = await fetchUrl(zipUrl, 0, true);
     fs.writeFileSync(zipPath, zipBuf);
 
     const otaAppDir = getOtaAppDir();

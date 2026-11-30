@@ -25,6 +25,10 @@
   - Thêm nút `🔓 Kết nối lại thư mục để xem chuẩn bản gốc` ngay trong khung xem trước nếu trình duyệt chưa cấp lại quyền đọc đĩa sau F5.
   - Hỗ trợ chọn trực tiếp thư mục có sẵn trên máy (lưu `diskParts` vị trí thật trên đĩa để quét, tìm kiếm, xem trước và mở file gốc tại chỗ mà không nhân đôi file/thư mục).
   - Chỉ giữ nút Đóng và `Mở file gốc`, không có nút tải xuống.
+- **Bản v1.0.1 — Sửa OTA 95% & Chống trùng lặp (30/11/2026)**:
+  - Sửa `fetchUrl(..., reportProgress)` trong `main.js` để không báo nhầm 95% khi mới kiểm tra `version.json`.
+  - Thêm `deduplicateDocs()` trong `quan-ly-van-ban.html` tự lọc/gộp các thẻ trùng đường dẫn hoặc trùng tên+size+ngày và chuẩn hóa lowercase đường dẫn Windows.
+  - Đã build `dist\QUAN_LY_VAN_BAN_Portable_v1.0.1.exe` và `dist\latest_ota_package.zip`.
 - **Xem trước `.doc` cũ chuẩn 100% qua Microsoft Word COM (30/11/2026)**:
   - Trong bản `.exe`, khi xem file `.doc`, `main.js` (`convert-doc-for-preview`) dùng Microsoft Word chạy ngầm mở chỉ đọc và lưu tạm `.docx` vào `userData/doc_preview_cache/` rồi render bằng `docx-preview` (không sửa file `.doc` gốc trên máy).
   - Đã build xong `dist\QUAN_LY_VAN_BAN_Portable_v1.0.0.exe` và `dist\latest_ota_package.zip`.

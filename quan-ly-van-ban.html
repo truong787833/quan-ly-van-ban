@@ -2337,12 +2337,44 @@
     }
   }
 
+  function deduplicateDocs() {
+    const byKey = new Map();
+    const result = [];
+    for (const d of state.docs) {
+      const pathKey = (d.fullPath ? d.fullPath.replace(/\\/g, '/') : [...getDocPathParts(d), d.name].join('/')).toLowerCase();
+      const nameSigKey = `${(d.name || '').toLowerCase()}::${d.size || 0}::${d.docDate || ''}`;
+      const existing = byKey.get(pathKey) || byKey.get(nameSigKey);
+      if (!existing) {
+        byKey.set(pathKey, d);
+        byKey.set(nameSigKey, d);
+        result.push(d);
+      } else {
+        // Gộp thông tin hữu ích (ghi chú, sao, hạn chót, bản không mất file gốc) vào bản giữ lại
+        if (!existing.note && d.note) existing.note = d.note;
+        if (!existing.starred && d.starred) existing.starred = true;
+        if (!existing.deadline && d.deadline) existing.deadline = d.deadline;
+        if (existing.missingOriginal && !d.missingOriginal) {
+          existing.missingOriginal = false;
+          existing.fullPath = d.fullPath || existing.fullPath;
+          existing.diskParts = d.diskParts || existing.diskParts;
+        }
+      }
+    }
+    const removed = state.docs.length - result.length;
+    if (removed > 0) {
+      state.docs = result;
+      persistLocalState();
+    }
+    return removed;
+  }
+
   async function rescanFolder(silent = false) {
     if (isElectron && state.nativeRootPath) {
+      deduplicateDocs();
       const diskFiles = await window.ElectronBridge.scanFolder(state.nativeRootPath, INDEX_FILENAME);
-      const diskMap = new Map(diskFiles.map(item => [[...item.parts, item.name].join('/'), item]));
+      const diskMap = new Map(diskFiles.map(item => [[...item.parts, item.name].join('/').toLowerCase(), item]));
       for (const doc of state.docs) {
-        const expectedKey = [...getDocPathParts(doc), doc.name].join('/');
+        const expectedKey = [...getDocPathParts(doc), doc.name].join('/').toLowerCase();
         if (diskMap.has(expectedKey)) {
           doc.missingOriginal = false;
           doc.fullPath = diskMap.get(expectedKey).fullPath;
@@ -2353,8 +2385,8 @@
       }
       let addedCount = 0;
       for (const item of diskFiles) {
-        const key = [...item.parts, item.name].join('/');
-        if (state.docs.some(d => [...getDocPathParts(d), d.name].join('/') === key)) continue;
+        const key = [...item.parts, item.name].join('/').toLowerCase();
+        if (state.docs.some(d => [...getDocPathParts(d), d.name].join('/').toLowerCase() === key)) continue;
         const u8 = await window.ElectronBridge.readFileBuffer(item.fullPath);
         const fileObj = u8 ? new File([u8], item.name, { lastModified: item.lastModified }) : null;
         const textContent = fileObj ? await extractTextFromFile(fileObj) : '';
@@ -4427,6 +4459,7 @@
   });
 
   function renderAll() {
+    deduplicateDocs();
     updateStorageStatusUI();
     renderSidebar();
     renderDashboard();
