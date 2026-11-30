@@ -432,6 +432,16 @@ ipcMain.handle('apply-ota-update', async (_e, zipUrl, newVersion) => {
     const zip = new AdmZip(zipPath);
     zip.extractAllTo(otaAppDir, true);
 
+    // Nếu bản cài đặt cho phép ghi vào resources/app (VD: ổ D/H hoặc bản không nằm trong Program Files), đồng bộ luôn main.js & preload.js
+    if (app.isPackaged) {
+      try {
+        const resAppDir = path.join(process.resourcesPath, 'app');
+        if (fs.existsSync(resAppDir)) {
+          zip.extractAllTo(resAppDir, true);
+        }
+      } catch (e) {}
+    }
+
     // Đồng bộ version.json ngay sau khi giải nén để chống lặp cập nhật
     const vPath = path.join(otaAppDir, 'version.json');
     if (newVersion) {
@@ -439,6 +449,14 @@ ipcMain.handle('apply-ota-update', async (_e, zipUrl, newVersion) => {
       try { if (fs.existsSync(vPath)) vObj = JSON.parse(fs.readFileSync(vPath, 'utf8')); } catch (e) {}
       vObj.version = String(newVersion).replace(/^v/i, '').trim();
       fs.writeFileSync(vPath, JSON.stringify(vObj, null, 2), 'utf8');
+      if (app.isPackaged) {
+        try {
+          const resVPath = path.join(process.resourcesPath, 'app', 'version.json');
+          if (fs.existsSync(path.dirname(resVPath))) {
+            fs.writeFileSync(resVPath, JSON.stringify(vObj, null, 2), 'utf8');
+          }
+        } catch (e) {}
+      }
     }
 
     // Dọn sạch file .zip tạm ngay lập tức

@@ -15,6 +15,8 @@
   - `SafeStorage` wrapper + in-memory fallback + Watchdog chống kẹt màn che.
 
 ## 2. Nhật ký câu lệnh & Quyết định của người dùng
+- **Bản v1.2.6 — OTA đồng bộ luôn `main.js` & `preload.js` vào `resources/app` (30/11/2026)**:
+  - Sửa `apply-ota-update` trong `main.js` để giải nén gói OTA vào cả `otaAppDir` lẫn `process.resourcesPath/app` (khi thư mục cài đặt cho phép ghi), đảm bảo cập nhật OTA nâng cấp đồng bộ 100% cả giao diện lẫn bộ xử lý Word COM trong `main.js`.
 - **Bản v1.2.5 — Bộ phân tích cấu trúc văn bản AI thông minh chuẩn NĐ 30 (30/11/2026)**:
   - Thêm bộ đọc HTML khi dán (`paste` trên `#nd30-ai-body` trong `quan-ly-van-ban.html`) giữ nguyên bảng biểu, tiêu đề, đoạn văn từ Gemini/ChatGPT/Word.
   - Thêm `parseAiTextToNd30` trong `main.js`: tự tách các đoạn/mục bị dính liền nhau, tự lọc bỏ Quốc hiệu/Tiêu ngữ trùng lặp từ bài AI, tự nhận diện tên loại & chủ đề văn bản, tự phân loại mục La Mã (`I.`), mục số (`1.`), trích dẫn (`“...”`), đầu ý có dấu `:` (in đậm phần trước `:`), bảng biểu, và tự dựng bảng 2 cột `Nơi nhận:` + `Chữ ký` chuẩn NĐ 30.
