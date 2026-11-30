@@ -1407,13 +1407,16 @@ ipcMain.handle('batch-convert-doc-to-docx', async (_e, items) => {
   return results;
 });
 
-// 4. Tạo tự động bài trình chiếu PowerPoint (.pptx) từ nội dung file Word (đủ mục, bảng, chuyển cảnh & hiệu ứng)
+// 4. Tạo tự động bài trình chiếu PowerPoint (.pptx) từ nội dung file Word (hỗ trợ Tóm tắt ý chính 10-15 slide, Đầy đủ hoặc Dán dàn ý AI)
 ipcMain.handle('word-to-pptx', async (_e, opts) => {
-  const { fullPath, theme = 'red-gold', transition = 'fade', animate = true } = opts || {};
-  if (!fullPath || !fs.existsSync(fullPath)) return { ok: false, error: 'Không tìm thấy file Word gốc.' };
+  const { fullPath, rootPath, theme = 'red-gold', transition = 'fade', animate = true, mode = 'summary', aiOutlineText = '' } = opts || {};
+  const hasAiOutline = String(aiOutlineText || '').trim().length > 10;
+  if (!hasAiOutline && (!fullPath || !fs.existsSync(fullPath))) {
+    return { ok: false, error: 'Không tìm thấy file Word gốc.' };
+  }
 
-  const dir = path.dirname(fullPath);
-  const base = path.basename(fullPath, path.extname(fullPath));
+  const dir = hasAiOutline ? (rootPath || app.getPath('documents')) : path.dirname(fullPath);
+  const base = hasAiOutline ? 'TrinhChieu_Tu_AI' : path.basename(fullPath, path.extname(fullPath));
   let outPath = path.join(dir, `${base}_TrinhChieu.pptx`);
   let idx = 2;
   while (fs.existsSync(outPath)) {
@@ -1424,60 +1427,81 @@ ipcMain.handle('word-to-pptx', async (_e, opts) => {
   const extractJson = path.join(os.tmpdir(), `qlvb_w2p_in_${Date.now()}.json`);
   const slidesJson = path.join(os.tmpdir(), `qlvb_w2p_sl_${Date.now()}.json`);
 
-  try {
-    // Bước 1: Dùng Word COM trích xuất đoạn văn & bảng biểu chuẩn xác
-    const psExtract = `
-      $ErrorActionPreference = 'Stop'
-      $inP = $env:QLVB_IN
-      $outJ = $env:QLVB_JSON
-      $word = $null; $doc = $null
-      $paras = @()
-      $tables = @()
-      try {
-        $word = New-Object -ComObject Word.Application
-        $word.Visible = $false
-        $word.DisplayAlerts = 0
-        $doc = $word.Documents.Open($inP, $false, $true)
-        foreach ($p in $doc.Paragraphs) {
-          if ($p.Range.Tables.Count -eq 0) {
-            $t = $p.Range.Text.Trim()
-            if (-not [string]::IsNullOrWhiteSpace($t)) {
-              $paras += @{ text = $t; bold = ($p.Range.Font.Bold -eq -1 -or $p.Range.Font.Bold -eq 1) }
-            }
-          }
-        }
-        foreach ($tbl in $doc.Tables) {
-          if ($tbl.Borders.Enable -eq 0 -and $tbl.Rows.Count -le 2 -and $tbl.Columns.Count -eq 2) { continue }
-          $rows = @()
-          $maxR = [Math]::Min($tbl.Rows.Count, 8)
-          $maxC = [Math]::Min($tbl.Columns.Count, 6)
-          for ($r = 1; $r -le $maxR; $r++) {
-            $rowArr = @()
-            for ($c = 1; $c -le $maxC; $c++) {
-              try {
-                $cellTxt = ($tbl.Cell($r, $c).Range.Text -replace "[\\r\\a]+", " ").Trim()
-                $rowArr += $cellTxt
-              } catch { $rowArr += "" }
-            }
-            $rows += ,$rowArr
-          }
-          if ($rows.Count -ge 2) { $tables += ,@{ rows = $rows } }
-        }
-      } finally {
-        if ($doc) { try { $doc.Close($false) } catch {} }
-        if ($word) { try { $word.Quit() } catch {} }
-      }
-      $res = @{ paras = $paras; tables = $tables } | ConvertTo-Json -Depth 6 -Compress
-      $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
-      [System.IO.File]::WriteAllText($outJ, $res, $utf8NoBom)
-    `;
-    await runWordPs(psExtract, { QLVB_IN: fullPath, QLVB_JSON: extractJson }, 45000);
-    const rawEx = fs.readFileSync(extractJson, 'utf8').replace(/^\uFEFF/, '').trim();
-    const extracted = JSON.parse(rawEx || '{"paras":[],"tables":[]}');
-    const paras = Array.isArray(extracted.paras) ? extracted.paras : [];
-    const tables = Array.isArray(extracted.tables) ? extracted.tables : [];
+  const condenseText = (raw, maxLen = 135) => {
+    const clean = String(raw || '').replace(/^[-+•*]\s+/, '').replace(/\s+/g, ' ').trim();
+    if (!clean) return '';
+    const sentences = clean.split(/(?<=[\.\!\?])\s+/).map(s => s.trim()).filter(Boolean);
+    let picked = sentences[0] || clean;
+    if (sentences.length > 1) {
+      const important = sentences.find(s => /(\d+%|\d+\/\d+|nhằm|mục tiêu|yêu cầu|trọng tâm|kết quả|tập trung|đảm bảo|thực hiện|nghiêm|quyết tâm)/i.test(s));
+      if (important) picked = important;
+    }
+    if (picked.length <= maxLen) return picked;
+    const cut = picked.slice(0, maxLen);
+    const sp = cut.lastIndexOf(' ');
+    return (sp > 60 ? cut.slice(0, sp) : cut).trim() + '...';
+  };
 
-    // Bước 2: Chia Slide thông minh (Bìa + các mục I./1. + bảng + Kết thúc)
+  try {
+    let paras = [];
+    let tables = [];
+    if (hasAiOutline) {
+      paras = String(aiOutlineText).replace(/\r\n/g, '\n').split('\n').map(l => l.replace(/^#{1,6}\s*/, '').replace(/\*\*/g, '').trim()).filter(Boolean).map(t => ({ text: t, bold: false }));
+    } else {
+      // Bước 1: Dùng Word COM trích xuất đoạn văn & bảng biểu chuẩn xác
+      const psExtract = `
+        $ErrorActionPreference = 'Stop'
+        $inP = $env:QLVB_IN
+        $outJ = $env:QLVB_JSON
+        $word = $null; $doc = $null
+        $paras = @()
+        $tables = @()
+        try {
+          $word = New-Object -ComObject Word.Application
+          $word.Visible = $false
+          $word.DisplayAlerts = 0
+          $doc = $word.Documents.Open($inP, $false, $true)
+          foreach ($p in $doc.Paragraphs) {
+            if ($p.Range.Tables.Count -eq 0) {
+              $t = $p.Range.Text.Trim()
+              if (-not [string]::IsNullOrWhiteSpace($t)) {
+                $paras += @{ text = $t; bold = ($p.Range.Font.Bold -eq -1 -or $p.Range.Font.Bold -eq 1) }
+              }
+            }
+          }
+          foreach ($tbl in $doc.Tables) {
+            if ($tbl.Borders.Enable -eq 0 -and $tbl.Rows.Count -le 2 -and $tbl.Columns.Count -eq 2) { continue }
+            $rows = @()
+            $maxR = [Math]::Min($tbl.Rows.Count, 8)
+            $maxC = [Math]::Min($tbl.Columns.Count, 6)
+            for ($r = 1; $r -le $maxR; $r++) {
+              $rowArr = @()
+              for ($c = 1; $c -le $maxC; $c++) {
+                try {
+                  $cellTxt = ($tbl.Cell($r, $c).Range.Text -replace "[\\r\\a]+", " ").Trim()
+                  $rowArr += $cellTxt
+                } catch { $rowArr += "" }
+              }
+              $rows += ,$rowArr
+            }
+            if ($rows.Count -ge 2) { $tables += ,@{ rows = $rows } }
+          }
+        } finally {
+          if ($doc) { try { $doc.Close($false) } catch {} }
+          if ($word) { try { $word.Quit() } catch {} }
+        }
+        $res = @{ paras = $paras; tables = $tables } | ConvertTo-Json -Depth 6 -Compress
+        $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+        [System.IO.File]::WriteAllText($outJ, $res, $utf8NoBom)
+      `;
+      await runWordPs(psExtract, { QLVB_IN: fullPath, QLVB_JSON: extractJson }, 45000);
+      const rawEx = fs.readFileSync(extractJson, 'utf8').replace(/^\uFEFF/, '').trim();
+      const extracted = JSON.parse(rawEx || '{"paras":[],"tables":[]}');
+      paras = Array.isArray(extracted.paras) ? extracted.paras : [];
+      tables = Array.isArray(extracted.tables) ? extracted.tables : [];
+    }
+
+    // Bước 2: Chia Slide thông minh (Bìa + Mục lục + các mục rút gọn ý chính / đầy đủ + bảng + Kết thúc)
     let docTitle = base.replace(/_/g, ' ');
     let docSubtitle = '';
     const contentParas = [];
@@ -1496,19 +1520,24 @@ ipcMain.handle('word-to-pptx', async (_e, opts) => {
       contentParas.push(paras[i]);
     }
 
-    const slides = [];
-    slides.push({ type: 'cover', title: docTitle, subtitle: docSubtitle || 'Báo cáo trình chiếu tự động từ văn bản Word' });
-
+    const isSummary = mode !== 'full';
+    const contentSlides = [];
+    const tocTitles = [];
     let curTitle = 'NỘI DUNG CHÍNH';
     let curBullets = [];
     const flushBullets = () => {
       if (curBullets.length === 0) return;
+      const maxPerSlide = isSummary ? 5 : 7;
+      const maxChars = isSummary ? 540 : 680;
       let chunk = [];
       let charCnt = 0;
       let part = 1;
+      let slidesForSection = 0;
       for (const b of curBullets) {
-        if ((chunk.length >= 7 || charCnt + b.text.length > 680) && chunk.length > 0) {
-          slides.push({ type: 'bullets', title: part === 1 ? curTitle : `${curTitle} (tiếp)`, items: chunk });
+        if ((chunk.length >= maxPerSlide || charCnt + b.text.length > maxChars) && chunk.length > 0) {
+          if (isSummary && slidesForSection >= 2) break;
+          contentSlides.push({ type: 'bullets', title: part === 1 ? curTitle : `${curTitle} (tiếp)`, items: chunk });
+          slidesForSection++;
           chunk = [];
           charCnt = 0;
           part++;
@@ -1516,8 +1545,8 @@ ipcMain.handle('word-to-pptx', async (_e, opts) => {
         chunk.push(b);
         charCnt += b.text.length;
       }
-      if (chunk.length > 0) {
-        slides.push({ type: 'bullets', title: part === 1 ? curTitle : `${curTitle} (tiếp)`, items: chunk });
+      if (chunk.length > 0 && !(isSummary && slidesForSection >= 2)) {
+        contentSlides.push({ type: 'bullets', title: part === 1 ? curTitle : `${curTitle} (tiếp)`, items: chunk });
       }
       curBullets = [];
     };
@@ -1527,16 +1556,27 @@ ipcMain.handle('word-to-pptx', async (_e, opts) => {
       if (/^(I|II|III|IV|V|VI|VII|VIII|IX|X)+\.\s+/.test(t)) {
         flushBullets();
         curTitle = t;
+        if (!tocTitles.includes(t)) tocTitles.push(t);
       } else if (/^\d+\.\s+/.test(t) && t.length < 110) {
-        if (curBullets.length >= 5) flushBullets();
+        if (curBullets.length >= (isSummary ? 4 : 5)) flushBullets();
         curBullets.push({ kind: 'sub', text: t });
       } else {
-        let clean = t.replace(/^[-+•*]\s+/, '').trim();
-        if (clean.length > 260) clean = clean.slice(0, 255).trim() + '...';
+        const clean = isSummary ? condenseText(t, 135) : (t.replace(/^[-+•*]\s+/, '').trim().slice(0, 260));
         if (clean) curBullets.push({ kind: 'bullet', text: `• ${clean}` });
       }
     }
     flushBullets();
+
+    const slides = [];
+    slides.push({ type: 'cover', title: docTitle, subtitle: docSubtitle || (isSummary ? 'Tóm tắt nội dung trọng tâm' : 'Báo cáo trình chiếu từ văn bản Word') });
+    if (tocTitles.length >= 2) {
+      slides.push({
+        type: 'bullets',
+        title: 'NỘI DUNG TRÌNH CHIẾU',
+        items: tocTitles.slice(0, 7).map(t => ({ kind: 'sub', text: t }))
+      });
+    }
+    slides.push(...contentSlides);
 
     for (let ti = 0; ti < tables.length; ti++) {
       if (tables[ti].rows && tables[ti].rows.length >= 2) {
@@ -1647,7 +1687,11 @@ ipcMain.handle('word-to-pptx', async (_e, opts) => {
                 try { $sl.TimeLine.MainSequence.AddEffect($tSh, 10, 0, 1) | Out-Null } catch {}
               }
             } else {
-              $tbB = $sl.Shapes.AddTextbox(1, 44, 98, 872, 398)
+              $card = $sl.Shapes.AddShape(5, 36, 94, 888, 398) # msoShapeRoundedRectangle = 5
+              $card.Fill.ForeColor.RGB = $cWhite
+              $card.Line.ForeColor.RGB = Rgb 226 232 240
+              $card.Adjustments.Item(1) = 0.03
+              $tbB = $sl.Shapes.AddTextbox(1, 56, 108, 848, 372)
               $tbB.TextFrame.WordWrap = -1
               $linesArr = @()
               foreach ($it in $sd.items) { $linesArr += $it.text }

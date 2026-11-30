@@ -1,6 +1,6 @@
 {
-  "version": "1.4.2",
+  "version": "1.4.3",
   "releaseDate": "2026-11-30",
-  "notes": "v1.4.2: Sửa nút lọc nhanh PDF/DOCX/DOC/PPTX/Ảnh bấm được ngay; nâng cấp đẹp trình tạo PowerPoint từ Word (bỏ đánh số 1. ▸ 1. trùng lặp, gộp slide cân đối hơn, in đậm tiêu đề mục con và thêm chân trang).",
+  "notes": "v1.4.3: Nâng cấp Tạo PPTX sang chế độ mặc định Tóm tắt ý chính (~10-15 slide gọn đẹp), tự thêm Slide Mục lục, thẻ nền trắng bo góc, và hỗ trợ dán dàn ý AI tùy chọn.",
   "otaUrl": "https://github.com/truong787833/quan-ly-van-ban/releases/latest/download/latest_ota_package.zip"
 }

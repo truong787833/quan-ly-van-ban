@@ -15,6 +15,9 @@
   - `SafeStorage` wrapper + in-memory fallback + Watchdog chống kẹt màn che.
 
 ## 2. Nhật ký câu lệnh & Quyết định của người dùng
+- **Bản v1.4.3 — PowerPoint Tóm tắt ý chính gọn đẹp (~10–15 slide) & Dán dàn ý AI (30/11/2026)**:
+  - Thêm chế độ mặc định `Tóm tắt ý chính` (`mode = 'summary'`) tự chắt lọc câu trọng tâm/số liệu (~135 ký tự/ý), giới hạn tối đa 2 slide/mục lớn để bài trình chiếu gọn ~10–15 slide, vẫn giữ tùy chọn `Đầy đủ`.
+  - Tự thêm Slide 2 `NỘI DUNG TRÌNH CHIẾU` (Mục lục), khung thẻ trắng bo góc (`msoShapeRoundedRectangle`) trên nền dịu, và ô tùy chọn `Dán sẵn dàn ý từ Gemini/ChatGPT`.
 - **Bản v1.4.2 — Sửa nút lọc nhanh & nâng cấp chất lượng Slide PowerPoint (30/11/2026)**:
   - Sửa `renderTypeChipsBar()` dùng `btn.onclick` trực tiếp thay cho `onclick="$..."` (do `$` nằm trong scope đóng IIFE) để bấm lọc `PDF`, `DOCX`, `DOC cũ`, `PPTX/PPT`, `Ảnh/JPG` hoạt động ngay.
   - Nâng cấp `word-to-pptx` (`main.js`): tắt `Bullet.Visible` tránh đánh số `1. ▸ 1.` trùng lặp, gộp các mục `1.`/`2.` cân đối không bị slide 1 dòng rời rạc, tô đậm màu tiêu đề mục con (`21pt`), dùng dấu `• ` sạch sẽ (`18pt`) và thêm chân trang `Trang X / N`.

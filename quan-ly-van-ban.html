@@ -5280,6 +5280,13 @@
             </select>
           </div>
           <div class="field-group">
+            <label>Chế độ nội dung Slide</label>
+            <select id="w2p-mode">
+              <option value="summary">Tóm tắt ý chính (Gọn ~10–15 slide — Khuyên dùng)</option>
+              <option value="full">Đầy đủ nội dung (Giữ tất cả các ý)</option>
+            </select>
+          </div>
+          <div class="field-group">
             <label>Tông màu Slide</label>
             <select id="w2p-theme">
               <option value="red-gold">Trang trọng Đỏ – Vàng (Hội nghị/Báo cáo)</option>
@@ -5303,6 +5310,10 @@
             </select>
           </div>
         </div>
+        <div class="field-group" style="margin-top:8px;">
+          <label>Hoặc dán sẵn dàn ý tóm tắt từ Gemini / ChatGPT (tùy chọn — nếu dán vào đây sẽ dựng Slide theo dàn ý này):</label>
+          <textarea id="w2p-ai-outline" rows="4" placeholder="Để trống nếu muốn tự lấy ý chính từ file Word đã chọn ở trên..."></textarea>
+        </div>
         <div style="display:flex; justify-content:flex-end; margin-top:10px;">
           <button class="btn-primary" id="btn-w2p-run">📽️ Tạo PowerPoint (.pptx) &amp; Mở trình chiếu</button>
         </div>
@@ -5313,12 +5324,15 @@
         const btn = $('btn-w2p-run');
         const oldTxt = btn.innerHTML;
         btn.disabled = true;
-        btn.innerHTML = '⏳ Đang đọc Word &amp; dựng Slide PowerPoint...';
+        btn.innerHTML = '⏳ Đang chắt lọc ý chính &amp; dựng Slide PowerPoint...';
         try {
           const fullP = doc.fullPath || [doc.rootFolder || state.nativeRootPath, ...getDocPathParts(doc), doc.name].join('\\');
           showToast('Đang tạo bài trình chiếu PowerPoint...');
           const res = await window.ElectronBridge.wordToPptx({
             fullPath: fullP,
+            rootPath: state.nativeRootPath,
+            mode: $('w2p-mode').value,
+            aiOutlineText: $('w2p-ai-outline').value,
             theme: $('w2p-theme').value,
             transition: $('w2p-trans').value,
             animate: $('w2p-anim').value === '1'
