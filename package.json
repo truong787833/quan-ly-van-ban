@@ -1,0 +1,57 @@
+{
+  "name": "quan-ly-van-ban",
+  "productName": "QUẢN LÝ VĂN BẢN",
+  "version": "1.0.0",
+  "description": "Phần mềm Quản Lý Văn Bản cá nhân chạy trên Windows với tìm kiếm thông minh, xem trước trung thực và cập nhật OTA qua GitHub.",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "build:win": "electron-builder --win --x64",
+    "build:portable": "electron-builder --win portable --x64"
+  },
+  "dependencies": {
+    "adm-zip": "^0.5.16"
+  },
+  "devDependencies": {
+    "electron": "^35.0.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "vn.quanlyvanban.app",
+    "productName": "QUẢN LÝ VĂN BẢN",
+    "asar": false,
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "quan-ly-van-ban.html",
+      "version.json",
+      "assets/**/*"
+    ],
+    "win": {
+      "icon": "assets/icon.ico",
+      "target": [
+        {
+          "target": "portable",
+          "arch": ["x64"]
+        },
+        {
+          "target": "nsis",
+          "arch": ["x64"]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "QUẢN LÝ VĂN BẢN"
+    },
+    "portable": {
+      "artifactName": "QUAN_LY_VAN_BAN_Portable_v${version}.exe"
+    }
+  }
+}
