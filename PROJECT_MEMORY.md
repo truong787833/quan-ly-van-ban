@@ -15,6 +15,8 @@
   - `SafeStorage` wrapper + in-memory fallback + Watchdog chống kẹt màn che.
 
 ## 2. Nhật ký câu lệnh & Quyết định của người dùng
+- **Bản v1.2.4 — Sửa lỗi SyntaxError khi khởi động (30/11/2026)**:
+  - Thay `` `r `` trong `main.js` (`format-nd30-word`) bằng `[char]13` và sửa escape `\\*\\*(*)\\*\\*` / `\\1` trong `create-nd30-template`, kiểm tra `node -c main.js` đạt 0 lỗi.
 - **Nâng cấp Xem trước Word (.docx/.doc) (30/11/2026)**:
   - Chỉ chỉnh sửa phần Xem trước: nâng cấp `docx-preview@0.3.3` với `breakPages: true, renderHeaders: true, renderFooters: true, renderFootnotes: true, renderEndnotes: true, ignoreWidth: false, ignoreHeight: false, ignoreFonts: false`.
   - Đọc trực tiếp `w:sectPr -> w:pgSz` trong `word/document.xml` để hiển thị nhãn khổ giấy & hướng giấy (`Khổ giấy: A4 dọc (portrait)` / `A4 ngang (landscape)` / `Hỗn hợp`).
@@ -25,6 +27,9 @@
   - Thêm nút `🔓 Kết nối lại thư mục để xem chuẩn bản gốc` ngay trong khung xem trước nếu trình duyệt chưa cấp lại quyền đọc đĩa sau F5.
   - Hỗ trợ chọn trực tiếp thư mục có sẵn trên máy (lưu `diskParts` vị trí thật trên đĩa để quét, tìm kiếm, xem trước và mở file gốc tại chỗ mà không nhân đôi file/thư mục).
   - Chỉ giữ nút Đóng và `Mở file gốc`, không có nút tải xuống.
+- **Bản v1.2.3 — Dán nội dung từ AI tự tạo Word chuẩn NĐ 30 (30/11/2026)**:
+  - Công cụ #7 hỗ trợ dán trực tiếp bài viết từ ChatGPT / Gemini (`###`, `**chữ đậm**`, `---`, `* `), tự làm sạch Markdown, tự in đậm thật và ghép bảng Quốc hiệu – Tiêu ngữ – Ngày tháng chuẩn NĐ 30 xuất ra `.docx`.
+  - Đã đóng gói `QUẢN LÝ VĂN BẢN Setup 1.2.3.exe` và phát hành OTA `v1.2.3` lên GitHub.
 - **Bản v1.2.0 — Trọn bộ 4 tính năng Nghị định 30 & Word COM (30/11/2026)**:
   - **Chuẩn hóa NĐ 30/2020/NĐ-CP** (`format-nd30-word`): Khổ A4, lề `20-20-30-15mm`, Times New Roman 14pt, giãn dòng 1.15, thụt đầu dòng 1.27cm (cho phép tạo bản mới `_ChuanND30.docx` hoặc lưu đè).
   - **Tự làm mới bản xem trước khi sửa Word (`Ctrl+S`)** + nút `🔄 Làm mới`.

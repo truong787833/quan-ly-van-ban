@@ -621,7 +621,7 @@ ipcMain.handle('format-nd30-word', async (_e, fullPath, overwrite = false) => {
               $cleanTxt = $txt
               $isBold = $p.Range.Font.Bold
               $isItalic = $p.Range.Font.Italic
-              $p.Range.Text = $cleanTxt + "`r"
+              $p.Range.Text = $cleanTxt + [char]13
               $p.Range.Font.Name = 'Times New Roman'
               $p.Range.Font.Bold = $isBold
               $p.Range.Font.Italic = $isItalic
@@ -835,11 +835,11 @@ ipcMain.handle('create-nd30-template', async (_e, opts) => {
           $fnd = $doc.Content.Find
           $fnd.ClearFormatting()
           $fnd.Replacement.ClearFormatting()
-          $fnd.Text = '\*\*(*)\*\*'
+          $fnd.Text = '\\*\\*(*)\\*\\*'
           $fnd.MatchWildcards = $true
-          $fnd.Replacement.Text = '\1'
+          $fnd.Replacement.Text = '\\1'
           $fnd.Replacement.Font.Bold = 1
-          $fnd.Execute($null, $false, $false, $true, $false, $false, $true, 1, $true, '\1', 2) | Out-Null
+          $fnd.Execute($null, $false, $false, $true, $false, $false, $true, 1, $true, '\\1', 2) | Out-Null
         }
 
         $doc.SaveAs2($outP, 16)
