@@ -2341,13 +2341,15 @@
     const byKey = new Map();
     const result = [];
     for (const d of state.docs) {
-      const normName = (d.name || '').normalize('NFC').replace(/\s+/g, ' ').trim().toLowerCase();
+      const normName = (d.name || '').normalize('NFC').replace(/[\s\u00A0]+/g, ' ').trim().toLowerCase();
       const pathKey = (d.fullPath ? d.fullPath.replace(/\\/g, '/') : [...getDocPathParts(d), normName].join('/')).normalize('NFC').toLowerCase();
-      const nameSigKey = `${normName}::${d.size || 0}::${d.docDate || ''}`;
-      const existing = byKey.get(pathKey) || byKey.get(nameSigKey);
+      const nameDateKey = `${normName}::${d.docDate || ''}`;
+      const nameSizeBucketKey = `${normName}::kb_${Math.round((d.size || 0) / 1024)}`;
+      const existing = byKey.get(pathKey) || byKey.get(nameDateKey) || byKey.get(nameSizeBucketKey);
       if (!existing) {
         byKey.set(pathKey, d);
-        byKey.set(nameSigKey, d);
+        byKey.set(nameDateKey, d);
+        byKey.set(nameSizeBucketKey, d);
         result.push(d);
       } else {
         if (!existing.note && d.note) existing.note = d.note;
