@@ -1,6 +1,6 @@
 {
-  "version": "1.4.8",
+  "version": "1.4.9",
   "releaseDate": "2026-12-01",
-  "notes": "v1.4.8: Tự động kết nối sẵn thư mục Documents\\QuanLyVanBan ngay lần đầu mở app trên máy mới — kéo thả hoặc chọn từng file vào là lưu thật và dùng được ngay 100% tính năng.",
+  "notes": "v1.4.9: Sửa lỗi bảng ở mục Huấn luyện bị tràn khung phải (giới hạn chiều rộng cột Tên văn bản & Ghi chú để nút Thao tác luôn nằm gọn); mở rộng tự động nhận diện file di chuyển giữa các thư mục kết nối.",
   "otaUrl": "https://github.com/truong787833/quan-ly-van-ban/releases/latest/download/latest_ota_package.zip"
 }

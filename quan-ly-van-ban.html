@@ -904,10 +904,19 @@
     background: var(--bg-card);
   }
   table.doc-table th, table.doc-table td {
-    padding: 10px 12px;
+    padding: 8px 8px;
     border-bottom: 1px solid var(--border-color);
     text-align: left;
     vertical-align: middle;
+  }
+  table.doc-table td:nth-child(2) {
+    max-width: 240px;
+    word-break: break-word;
+    overflow-wrap: anywhere;
+  }
+  table.doc-table td:nth-child(5) {
+    max-width: 140px;
+    word-break: break-word;
   }
   table.doc-table td:last-child {
     white-space: nowrap;
@@ -2656,25 +2665,35 @@
           state.sessionFiles.delete(doc.id);
         }
       }
-      // Tự nhận diện file vừa đổi tên ngoài Windows Explorer (cùng thư mục gốc + cùng đuôi + gần bằng dung lượng)
+      // Tự nhận diện file vừa đổi tên hoặc di chuyển giữa các thư mục kết nối ngoài Windows Explorer
       const matchedDiskPaths = new Set(state.docs.filter(d => !d.missingOriginal && d.fullPath).map(d => d.fullPath.replace(/\\/g, '/').normalize('NFC').toLowerCase()));
       for (const doc of state.docs) {
         if (!doc.missingOriginal) continue;
         const oldDir = doc.fullPath ? doc.fullPath.replace(/[\\/][^\\/]+$/, '').toLowerCase() : '';
         const oldExt = getFileExt(doc.name);
-        const renamedHit = diskFiles.find(item => {
+        const oldNormName = (doc.name || '').normalize('NFC').trim().toLowerCase();
+        // Ưu tiên 1: đổi tên trong cùng thư mục; Ưu tiên 2: di chuyển sang thư mục khác (cùng tên + đuôi + dung lượng)
+        let movedHit = diskFiles.find(item => {
           const itemKey = item.fullPath.replace(/\\/g, '/').normalize('NFC').toLowerCase();
           if (matchedDiskPaths.has(itemKey)) return false;
           const itemDir = item.fullPath.replace(/[\\/][^\\/]+$/, '').toLowerCase();
           return oldDir && itemDir === oldDir && getFileExt(item.name) === oldExt && Math.abs((item.size || 0) - (doc.size || 0)) <= 1024;
         });
-        if (renamedHit) {
-          doc.name = renamedHit.name;
-          doc.fullPath = renamedHit.fullPath;
-          doc.rootFolder = renamedHit.rootFolder;
-          doc.size = renamedHit.size;
+        if (!movedHit) {
+          movedHit = diskFiles.find(item => {
+            const itemKey = item.fullPath.replace(/\\/g, '/').normalize('NFC').toLowerCase();
+            if (matchedDiskPaths.has(itemKey)) return false;
+            return (item.name || '').normalize('NFC').trim().toLowerCase() === oldNormName && Math.abs((item.size || 0) - (doc.size || 0)) <= 1024;
+          });
+        }
+        if (movedHit) {
+          doc.name = movedHit.name;
+          doc.fullPath = movedHit.fullPath;
+          doc.rootFolder = movedHit.rootFolder;
+          doc.diskParts = movedHit.parts;
+          doc.size = movedHit.size;
           doc.missingOriginal = false;
-          matchedDiskPaths.add(renamedHit.fullPath.replace(/\\/g, '/').normalize('NFC').toLowerCase());
+          matchedDiskPaths.add(movedHit.fullPath.replace(/\\/g, '/').normalize('NFC').toLowerCase());
         }
       }
       const existingPaths = new Set(state.docs.map(d => [...getDocPathParts(d), d.name].join('/').normalize('NFC').toLowerCase()));

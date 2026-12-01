@@ -15,6 +15,9 @@
   - `SafeStorage` wrapper + in-memory fallback + Watchdog chống kẹt màn che.
 
 ## 2. Nhật ký câu lệnh & Quyết định của người dùng
+- **Bản v1.4.9 — Khắc phục bảng Huấn luyện tràn khung & tự nhận diện di chuyển file (01/12/2026)**:
+  - Giới hạn `max-width: 240px` + `overflow-wrap: anywhere` cho cột `Tên văn bản` và `140px` cho cột `Ghi chú` trong `table.doc-table` (`quan-ly-van-ban.html`) để toàn bộ cột `Thao tác` (kể cả nút Xóa) luôn nằm gọn trong khung ở mọi danh mục.
+  - Mở rộng `rescanFolder` tự nhận diện cả file bị **di chuyển** sang thư mục khác trong nhóm thư mục đã kết nối (cập nhật `fullPath`, `rootFolder`, `diskParts` không tạo bản trùng).
 - **Bản v1.4.8 — Tự động kết nối sẵn `Documents\QuanLyVanBan` trên máy mới (01/12/2026)**:
   - `get-app-info` (`main.js`) tạo & trả về `defaultDocsDir` (`Documents\QuanLyVanBan`), và `initElectron` (`quan-ly-van-ban.html`) tự động kết nối ngay ở lần mở đầu tiên nếu máy chưa từng chọn thư mục — giúp người dùng kéo thả/chọn từng file vào là lưu thật trên đĩa và chạy ngay 100% tính năng.
 - **Bản v1.4.7 — Sửa thông báo hướng dẫn chọn thư mục trên máy mới cài (01/12/2026)**:
