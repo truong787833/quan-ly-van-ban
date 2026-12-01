@@ -1419,7 +1419,7 @@
       <section class="dropzone" id="upload-dropzone">
         <div>
           <div class="dropzone-text">📤 Kéo &amp; thả nhiều file vào đây để lưu vào thư mục bạn đã chọn</div>
-          <div class="dropzone-sub">Hỗ trợ: PDF, Word (.docx, .doc), Excel (.xlsx, .xls, .csv), Ảnh, TXT, ZIP</div>
+          <div class="dropzone-sub">Hỗ trợ: PDF, Word (.docx, .doc), PowerPoint (.pptx, .ppt), Excel (.xlsx, .xls, .csv), Ảnh, TXT, ZIP</div>
         </div>
         <button class="btn-primary" id="btn-dropzone-pick">Chọn file</button>
       </section>
@@ -5785,6 +5785,16 @@
         updateStorageStatusUI();
         await rescanFolder(true);
         await window.ElectronBridge.watchFolder(state.nativeFolders && state.nativeFolders.length > 0 ? state.nativeFolders : savedRoot);
+      } else if (info && info.defaultDocsDir) {
+        state.nativeFolders = [info.defaultDocsDir];
+        state.nativeRootPath = info.defaultDocsDir;
+        state.folderName = 'QuanLyVanBan';
+        SafeStorage.setJSON('qlvb_native_folders', state.nativeFolders);
+        SafeStorage.set('qlvb_native_root', state.nativeRootPath);
+        SafeStorage.set('qlvb_native_name', state.folderName);
+        updateStorageStatusUI();
+        await rescanFolder(true);
+        await window.ElectronBridge.watchFolder(state.nativeFolders);
       }
 
       // Tự động kiểm tra OTA ngầm khi mở app, khi focus lại & mỗi 30 giây (đỏ nút ngay tức thì khi có bản mới)

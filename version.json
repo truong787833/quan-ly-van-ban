@@ -1,6 +1,6 @@
 {
-  "version": "1.4.7",
+  "version": "1.4.8",
   "releaseDate": "2026-12-01",
-  "notes": "v1.4.7: Sửa thông báo gây hiểu nhầm trên máy cài mới chưa bấm Chọn Thư Mục Văn Bản (hiển thị nút Chọn thư mục ngay thay vì báo nhầm trình duyệt web / chưa chạy .exe).",
+  "notes": "v1.4.8: Tự động kết nối sẵn thư mục Documents\\QuanLyVanBan ngay lần đầu mở app trên máy mới — kéo thả hoặc chọn từng file vào là lưu thật và dùng được ngay 100% tính năng.",
   "otaUrl": "https://github.com/truong787833/quan-ly-van-ban/releases/latest/download/latest_ota_package.zip"
 }

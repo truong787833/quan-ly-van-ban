@@ -120,11 +120,16 @@ app.on('window-all-closed', () => {
 });
 
 // ==================== NATIVE FILE SYSTEM & SHELL BRIDGE ====================
-ipcMain.handle('get-app-info', () => ({
-  version: getAppVersion(),
-  name: 'QUẢN LÝ VĂN BẢN',
-  appDir: __dirname
-}));
+ipcMain.handle('get-app-info', () => {
+  const defaultDocsDir = path.join(app.getPath('documents'), 'QuanLyVanBan');
+  try { fs.mkdirSync(defaultDocsDir, { recursive: true }); } catch (e) {}
+  return {
+    version: getAppVersion(),
+    name: 'QUẢN LÝ VĂN BẢN',
+    appDir: __dirname,
+    defaultDocsDir
+  };
+});
 
 ipcMain.handle('select-folder', async () => {
   const res = await dialog.showOpenDialog(mainWindow, {

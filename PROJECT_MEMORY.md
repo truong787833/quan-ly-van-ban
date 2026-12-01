@@ -15,6 +15,8 @@
   - `SafeStorage` wrapper + in-memory fallback + Watchdog chống kẹt màn che.
 
 ## 2. Nhật ký câu lệnh & Quyết định của người dùng
+- **Bản v1.4.8 — Tự động kết nối sẵn `Documents\QuanLyVanBan` trên máy mới (01/12/2026)**:
+  - `get-app-info` (`main.js`) tạo & trả về `defaultDocsDir` (`Documents\QuanLyVanBan`), và `initElectron` (`quan-ly-van-ban.html`) tự động kết nối ngay ở lần mở đầu tiên nếu máy chưa từng chọn thư mục — giúp người dùng kéo thả/chọn từng file vào là lưu thật trên đĩa và chạy ngay 100% tính năng.
 - **Bản v1.4.7 — Sửa thông báo hướng dẫn chọn thư mục trên máy mới cài (01/12/2026)**:
   - Tách điều kiện `!isElectron` và `!state.nativeRootPath` ở `openOriginalById`, `nd30_create`, `word2pptx`, `batch_replace`, `merge_pdf` để trên máy mới cài `.exe` chưa bấm `Chọn Thư Mục Văn Bản` sẽ hiện đúng hướng dẫn + nút `📁 Chọn Thư Mục Văn Bản ngay` thay vì báo nhầm trình duyệt Edge/Chrome.
 - **Bản v1.4.6 — Tự động đồng bộ đổi tên file & nút `Mở file` / `Mở thư mục` ở cả Bảng (01/12/2026)**:
