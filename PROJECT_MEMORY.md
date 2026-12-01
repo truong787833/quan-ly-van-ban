@@ -15,6 +15,8 @@
   - `SafeStorage` wrapper + in-memory fallback + Watchdog chống kẹt màn che.
 
 ## 2. Nhật ký câu lệnh & Quyết định của người dùng
+- **Bản v1.5.2 — Cho phép nhập sửa trực tiếp ô Tên file trong hộp thoại Sửa thông tin (01/12/2026)**:
+  - Bỏ thuộc tính `readonly` ở `#edit-doc-name` (`quan-ly-van-ban.html`) để người dùng gõ đổi tên file trực tiếp (và tự đổi tên file thật trên đĩa qua `btn-save-edit-doc`).
 - **Bản v1.5.1 — Nâng cấp giao diện Công cụ #10 Gộp PDF (01/12/2026)**:
   - Nâng cấp modal `merge_pdf` (`quan-ly-van-ban.html`): thêm 3 tab lọc (`Tất cả`, `🖼 Chỉ Ảnh`, `📄 Chỉ Văn bản`), ô tìm kiếm nhanh theo tên file/danh mục (`normalizeText`), và bố cục 2 cột rõ ràng (`Kho file` bên trái + `Thứ tự gộp` bên phải có nút `↑`/`↓`/`✕` và `+ Chọn tất cả đang lọc`).
 - **Bản v1.5.0 — Sửa lỗi `activeWatcher is not defined` khi đóng app (01/12/2026)**:

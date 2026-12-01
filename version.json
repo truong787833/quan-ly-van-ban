@@ -1,6 +1,6 @@
 {
-  "version": "1.5.1",
+  "version": "1.5.2",
   "releaseDate": "2026-12-01",
-  "notes": "v1.5.1: Nâng cấp Công cụ #10 (Gộp PDF) với lọc Chỉ Ảnh / Chỉ Văn bản / Tất cả, tìm kiếm nhanh từng file và sắp xếp thứ tự trang 2 cột.",
+  "notes": "v1.5.2: Bỏ thuộc tính readonly ở ô Tên file trong hộp thoại Sửa thông tin để người dùng nhập đổi tên file trực tiếp trên ứng dụng và trên đĩa.",
   "otaUrl": "https://github.com/truong787833/quan-ly-van-ban/releases/latest/download/latest_ota_package.zip"
 }
