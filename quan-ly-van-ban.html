@@ -5545,30 +5545,174 @@
         openModal('extra-tool-modal');
         return;
       }
+      const isImgExt = ext => ['png', 'jpg', 'jpeg'].includes((ext || '').toLowerCase());
+      const imgCount = mergeable.filter(d => isImgExt(d.ext)).length;
+      const docCount = mergeable.length - imgCount;
+      let mpFilter = 'all';
+      let mpQuery = '';
+      let selectedIds = [];
+
       bodyEl.innerHTML = `
-        <div style="font-size:12.5px; color:var(--text-muted);">Tích chọn các file muốn gộp (Word sẽ tự xuất trang chuẩn PDF, Ảnh tự căn vừa khổ A4):</div>
-        <div style="max-height:290px; overflow:auto; display:flex; flex-direction:column; gap:5px; border:1px solid var(--border-color); padding:8px; border-radius:8px;">
-          ${mergeable.map(d => `
-            <label style="display:flex; align-items:center; gap:8px; font-size:13px; cursor:pointer;">
-              <input type="checkbox" class="mp-chk" data-id="${d.id}">
-              <span><strong>[${escapeHtml((d.ext || '').toUpperCase())}]</strong> ${escapeHtml(d.name)} <span style="color:var(--text-muted); font-size:11.5px;">(${escapeHtml(d.category)})</span></span>
-            </label>
-          `).join('')}
+        <div style="font-size:12.5px; color:var(--text-muted); margin-bottom:8px;">
+          Lọc theo <strong>Ảnh</strong> hoặc <strong>Văn bản</strong> (hoặc gộp chung cả hai). Word tự xuất chuẩn PDF, Ảnh tự căn vừa khổ A4 theo đúng thứ tự bên phải.
         </div>
-        <div style="display:flex; justify-content:space-between; align-items:center; margin-top:8px;">
-          <span id="mp-status" style="font-size:13px; font-weight:700;"></span>
+        <div style="display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin-bottom:10px;">
+          <div style="display:flex; gap:4px; flex-wrap:wrap;">
+            <button type="button" class="btn-secondary mp-tab" data-filter="all" style="padding:5px 10px; font-size:12px; font-weight:700;">Tất cả (${mergeable.length})</button>
+            <button type="button" class="btn-secondary mp-tab" data-filter="img" style="padding:5px 10px; font-size:12px;">🖼 Chỉ Ảnh (${imgCount})</button>
+            <button type="button" class="btn-secondary mp-tab" data-filter="doc" style="padding:5px 10px; font-size:12px;">📄 Chỉ Văn bản (${docCount})</button>
+          </div>
+          <input type="text" id="mp-search" placeholder="🔍 Tìm tên file hoặc danh mục..." style="flex:1; min-width:190px; padding:6px 10px; border:1px solid var(--border-color); border-radius:8px; font-size:13px;">
+        </div>
+        <div style="display:grid; grid-template-columns:1.15fr 1fr; gap:10px; align-items:stretch;">
+          <div style="border:1px solid var(--border-color); border-radius:8px; display:flex; flex-direction:column; overflow:hidden; background:#fff;">
+            <div style="padding:7px 10px; background:#f8fafc; border-bottom:1px solid var(--border-color); display:flex; justify-content:space-between; align-items:center; font-size:12px; font-weight:700;">
+              <span id="mp-avail-title">Kho file (${mergeable.length})</span>
+              <button type="button" id="mp-add-filtered" class="btn-secondary" style="padding:2px 8px; font-size:11.5px;">+ Chọn tất cả đang lọc</button>
+            </div>
+            <div id="mp-avail-list" style="height:270px; overflow:auto; padding:6px; display:flex; flex-direction:column; gap:4px;"></div>
+          </div>
+          <div style="border:1px solid var(--border-color); border-radius:8px; display:flex; flex-direction:column; overflow:hidden; background:#fff;">
+            <div style="padding:7px 10px; background:#eff6ff; border-bottom:1px solid var(--border-color); display:flex; justify-content:space-between; align-items:center; font-size:12px; font-weight:700; color:#1d4ed8;">
+              <span id="mp-sel-title">Thứ tự gộp (0 file)</span>
+              <button type="button" id="mp-clear-sel" class="btn-secondary" style="padding:2px 8px; font-size:11.5px;">Xóa hết</button>
+            </div>
+            <div id="mp-sel-list" style="height:270px; overflow:auto; padding:6px; display:flex; flex-direction:column; gap:4px;"></div>
+          </div>
+        </div>
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-top:10px;">
+          <span id="mp-status" style="font-size:12.5px; color:var(--text-muted);"></span>
           <button class="btn-primary" id="btn-mp-run">📑 Gộp thành 1 file PDF &amp; Mở xem</button>
         </div>
       `;
+
+      const getFiltered = () => {
+        const q = normalizeText(mpQuery.trim());
+        return mergeable.filter(d => {
+          if (mpFilter === 'img' && !isImgExt(d.ext)) return false;
+          if (mpFilter === 'doc' && isImgExt(d.ext)) return false;
+          if (q) {
+            const hay = normalizeText(`${d.name || ''} ${d.category || ''}`);
+            if (!hay.includes(q)) return false;
+          }
+          return true;
+        });
+      };
+
+      const renderMpUI = () => {
+        document.querySelectorAll('.mp-tab').forEach(btn => {
+          const active = btn.dataset.filter === mpFilter;
+          btn.style.background = active ? 'var(--primary)' : '';
+          btn.style.color = active ? '#fff' : '';
+          btn.style.borderColor = active ? 'var(--primary)' : '';
+          btn.style.fontWeight = active ? '700' : '500';
+        });
+
+        const filtered = getFiltered();
+        const selSet = new Set(selectedIds);
+        $('mp-avail-title').textContent = `Kho file (${filtered.length})`;
+        const availEl = $('mp-avail-list');
+        if (filtered.length === 0) {
+          availEl.innerHTML = '<div style="padding:24px 10px; text-align:center; color:var(--text-muted); font-size:12.5px;">Không tìm thấy file phù hợp.</div>';
+        } else {
+          availEl.innerHTML = filtered.map(d => {
+            const added = selSet.has(d.id);
+            const extUp = escapeHtml((d.ext || '').toUpperCase());
+            const badgeBg = isImgExt(d.ext) ? '#f3e8ff; color:#7e22ce' : '#dbeafe; color:#1d4ed8';
+            return `
+              <div style="display:flex; align-items:center; justify-content:space-between; gap:6px; padding:5px 7px; border-radius:6px; border:1px solid ${added ? '#bfdbfe' : '#eef2f7'}; background:${added ? '#f8fbff' : '#fff'};">
+                <div style="min-width:0; flex:1;">
+                  <div style="font-size:12.5px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="${escapeHtml(d.name)}">
+                    <span style="display:inline-block; padding:1px 5px; border-radius:4px; font-size:10.5px; font-weight:700; background:${badgeBg}; margin-right:4px;">${extUp}</span>${escapeHtml(d.name)}
+                  </div>
+                  <div style="font-size:11px; color:var(--text-muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(d.category || 'Khác')}</div>
+                </div>
+                <button type="button" class="mp-add-btn" data-id="${d.id}" ${added ? 'disabled' : ''} style="padding:3px 8px; font-size:11.5px; border-radius:6px; border:1px solid ${added ? '#cbd5e1' : 'var(--primary)'}; background:${added ? '#f1f5f9' : '#eff6ff'}; color:${added ? '#64748b' : 'var(--primary)'}; cursor:${added ? 'default' : 'pointer'}; font-weight:600; flex-shrink:0;">
+                  ${added ? '✔ Đã chọn' : '+ Thêm'}
+                </button>
+              </div>
+            `;
+          }).join('');
+        }
+
+        $('mp-sel-title').textContent = `Thứ tự gộp (${selectedIds.length} file)`;
+        const selEl = $('mp-sel-list');
+        if (selectedIds.length === 0) {
+          selEl.innerHTML = '<div style="padding:24px 10px; text-align:center; color:var(--text-muted); font-size:12.5px;">Bấm <strong>+ Thêm</strong> ở cột bên trái để đưa file vào danh sách gộp.</div>';
+        } else {
+          selEl.innerHTML = selectedIds.map((id, idx) => {
+            const d = mergeable.find(x => x.id === id);
+            if (!d) return '';
+            const extUp = escapeHtml((d.ext || '').toUpperCase());
+            return `
+              <div style="display:flex; align-items:center; justify-content:space-between; gap:4px; padding:5px 7px; border-radius:6px; border:1px solid #dbeafe; background:#f8fafc;">
+                <span style="font-size:12px; font-weight:700; color:#1d4ed8; min-width:18px;">${idx + 1}.</span>
+                <div style="min-width:0; flex:1; font-size:12.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="${escapeHtml(d.name)}">
+                  <strong>[${extUp}]</strong> ${escapeHtml(d.name)}
+                </div>
+                <div style="display:flex; gap:2px; flex-shrink:0;">
+                  <button type="button" class="mp-up-btn" data-idx="${idx}" ${idx === 0 ? 'disabled' : ''} title="Lên trên" style="padding:2px 6px; font-size:11px; border:1px solid #cbd5e1; border-radius:4px; background:#fff; cursor:pointer;">↑</button>
+                  <button type="button" class="mp-dn-btn" data-idx="${idx}" ${idx === selectedIds.length - 1 ? 'disabled' : ''} title="Xuống dưới" style="padding:2px 6px; font-size:11px; border:1px solid #cbd5e1; border-radius:4px; background:#fff; cursor:pointer;">↓</button>
+                  <button type="button" class="mp-rm-btn" data-idx="${idx}" title="Bỏ ra" style="padding:2px 6px; font-size:11px; border:1px solid #fecaca; border-radius:4px; background:#fef2f2; color:#dc2626; cursor:pointer;">✕</button>
+                </div>
+              </div>
+            `;
+          }).join('');
+        }
+
+        const selImgs = selectedIds.filter(id => { const d = mergeable.find(x => x.id === id); return d && isImgExt(d.ext); }).length;
+        const selDocs = selectedIds.length - selImgs;
+        $('mp-status').textContent = selectedIds.length > 0
+          ? `Đã chọn: ${selDocs} văn bản + ${selImgs} ảnh (Tổng ${selectedIds.length} file)`
+          : 'Chọn ít nhất 2 file để gộp thành 1 PDF';
+      };
+
+      document.querySelectorAll('.mp-tab').forEach(btn => {
+        btn.onclick = () => { mpFilter = btn.dataset.filter; renderMpUI(); };
+      });
+      $('mp-search').oninput = e => { mpQuery = e.target.value; renderMpUI(); };
+      $('mp-add-filtered').onclick = () => {
+        const filtered = getFiltered();
+        const set = new Set(selectedIds);
+        filtered.forEach(d => { if (!set.has(d.id)) { selectedIds.push(d.id); set.add(d.id); } });
+        renderMpUI();
+      };
+      $('mp-clear-sel').onclick = () => { selectedIds = []; renderMpUI(); };
+      $('mp-avail-list').onclick = e => {
+        const btn = e.target.closest('.mp-add-btn');
+        if (!btn || btn.disabled) return;
+        const id = btn.dataset.id;
+        if (!selectedIds.includes(id)) selectedIds.push(id);
+        renderMpUI();
+      };
+      $('mp-sel-list').onclick = e => {
+        const up = e.target.closest('.mp-up-btn');
+        const dn = e.target.closest('.mp-dn-btn');
+        const rm = e.target.closest('.mp-rm-btn');
+        if (up && !up.disabled) {
+          const i = Number(up.dataset.idx);
+          [selectedIds[i - 1], selectedIds[i]] = [selectedIds[i], selectedIds[i - 1]];
+          renderMpUI();
+        } else if (dn && !dn.disabled) {
+          const i = Number(dn.dataset.idx);
+          [selectedIds[i], selectedIds[i + 1]] = [selectedIds[i + 1], selectedIds[i]];
+          renderMpUI();
+        } else if (rm) {
+          selectedIds.splice(Number(rm.dataset.idx), 1);
+          renderMpUI();
+        }
+      };
+
+      renderMpUI();
+
       $('btn-mp-run').onclick = async () => {
-        const ids = Array.from(document.querySelectorAll('.mp-chk:checked')).map(c => c.dataset.id);
-        if (ids.length < 2) { showToast('Vui lòng chọn ít nhất 2 file để gộp!'); return; }
+        if (selectedIds.length < 2) { showToast('Vui lòng chọn ít nhất 2 file để gộp!'); return; }
         const btn = $('btn-mp-run');
         const oldTxt = btn.innerHTML;
         btn.disabled = true;
         btn.innerHTML = '⏳ Đang chuyển đổi &amp; gộp PDF...';
         try {
-          const items = ids.map(id => {
+          const items = selectedIds.map(id => {
             const d = state.docs.find(x => x.id === id);
             return {
               id: d.id,

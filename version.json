@@ -1,6 +1,6 @@
 {
-  "version": "1.5.0",
+  "version": "1.5.1",
   "releaseDate": "2026-12-01",
-  "notes": "v1.5.0: Sửa lỗi activeWatcher is not defined khi đóng cửa sổ trong main.js.",
+  "notes": "v1.5.1: Nâng cấp Công cụ #10 (Gộp PDF) với lọc Chỉ Ảnh / Chỉ Văn bản / Tất cả, tìm kiếm nhanh từng file và sắp xếp thứ tự trang 2 cột.",
   "otaUrl": "https://github.com/truong787833/quan-ly-van-ban/releases/latest/download/latest_ota_package.zip"
 }
