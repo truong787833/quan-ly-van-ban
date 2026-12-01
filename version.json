@@ -1,6 +1,6 @@
 {
-  "version": "1.5.2",
+  "version": "1.5.3",
   "releaseDate": "2026-12-01",
-  "notes": "v1.5.2: Bỏ thuộc tính readonly ở ô Tên file trong hộp thoại Sửa thông tin để người dùng nhập đổi tên file trực tiếp trên ứng dụng và trên đĩa.",
+  "notes": "v1.5.3: Sửa lỗi không cập nhật tên mới & đường dẫn file trên app sau khi đổi tên file trên đĩa (moveFile trả về chuỗi đường dẫn mới).",
   "otaUrl": "https://github.com/truong787833/quan-ly-van-ban/releases/latest/download/latest_ota_package.zip"
 }

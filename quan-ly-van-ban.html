@@ -4146,11 +4146,14 @@
       const oldFull = doc.fullPath || [doc.rootFolder || state.nativeRootPath, ...oldParts, oldName].join('\\');
       const rootF = doc.rootFolder || state.nativeRootPath;
       const mvRes = await window.ElectronBridge.moveFile(oldFull, rootF, oldParts, newName);
-      if (mvRes && mvRes.ok) {
+      const renamedPath = typeof mvRes === 'string' ? mvRes : (mvRes && mvRes.ok ? mvRes.newPath : '');
+      if (renamedPath) {
         doc.name = newName;
         doc.ext = getFileExt(newName);
         doc.typeGroup = getTypeGroup(doc.ext);
-        doc.fullPath = mvRes.newPath;
+        doc.fullPath = renamedPath;
+      } else {
+        showToast('Không thể đổi tên file trên đĩa (file đang mở hoặc không tìm thấy file gốc).', 'error');
       }
     } else if (newName !== oldName) {
       doc.name = newName;

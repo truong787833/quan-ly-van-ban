@@ -15,6 +15,8 @@
   - `SafeStorage` wrapper + in-memory fallback + Watchdog chống kẹt màn che.
 
 ## 2. Nhật ký câu lệnh & Quyết định của người dùng
+- **Bản v1.5.3 — Sửa lỗi cập nhật tên mới & đường dẫn sau khi đổi tên file (01/12/2026)**:
+  - Sửa `btn-save-edit-doc` (`quan-ly-van-ban.html`) nhận đúng giá trị chuỗi đường dẫn trả về từ `ElectronBridge.moveFile(...)` (thay vì kiểm tra nhầm `mvRes.ok`), giúp cập nhật `doc.name` và `doc.fullPath` ngay lập tức để `Mở file` / `Mở thư mục` hoạt động chuẩn sau khi đổi tên.
 - **Bản v1.5.2 — Cho phép nhập sửa trực tiếp ô Tên file trong hộp thoại Sửa thông tin (01/12/2026)**:
   - Bỏ thuộc tính `readonly` ở `#edit-doc-name` (`quan-ly-van-ban.html`) để người dùng gõ đổi tên file trực tiếp (và tự đổi tên file thật trên đĩa qua `btn-save-edit-doc`).
 - **Bản v1.5.1 — Nâng cấp giao diện Công cụ #10 Gộp PDF (01/12/2026)**:
