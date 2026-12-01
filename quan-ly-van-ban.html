@@ -1573,7 +1573,7 @@
         <div style="display:flex; flex-wrap:wrap; gap:6px;">
           <button class="btn-sm" id="btn-preview-refresh" style="display:none;" title="Làm mới lại bản xem sau khi sửa trong Word">🔄 Làm mới</button>
           <button class="btn-sm" id="btn-preview-nd30" style="display:none;" title="Căn lề A4, Times New Roman 14pt chuẩn NĐ 30/2020/NĐ-CP">📐 Chuẩn hóa NĐ 30</button>
-          <button class="btn-primary btn-sm" id="btn-open-original">📂 Mở file gốc</button>
+          <button class="btn-primary btn-sm" id="btn-open-original">📂 Mở file</button>
         </div>
       </div>
       <div class="preview-toolbar" id="preview-toolbar" style="display:none;">
@@ -2523,7 +2523,7 @@
         return !state.docs.some(x => !x.missingOriginal && x.ext === 'docx' && x.name.replace(/\.docx$/i, '').toLowerCase() === base && getDocPathParts(x).join('/').toLowerCase() === dirKey);
       });
       await saveIndexToDisk();
-      await window.ElectronBridge.watchFolder(state.nativeRootPath);
+      await window.ElectronBridge.watchFolder(state.nativeFolders && state.nativeFolders.length > 0 ? state.nativeFolders : state.nativeRootPath);
       showToast(loadedFromDisk ? `Đã kết nối & tải mục lục từ "${picked.name}"` : `Đã kết nối thư mục "${picked.name}" (đang quét ${state.nativeFolders.length} thư mục)`);
       return;
     }
@@ -2650,9 +2650,31 @@
           doc.missingOriginal = false;
           doc.fullPath = hit.fullPath;
           doc.rootFolder = hit.rootFolder;
+          doc.size = hit.size;
         } else {
           doc.missingOriginal = true;
           state.sessionFiles.delete(doc.id);
+        }
+      }
+      // Tự nhận diện file vừa đổi tên ngoài Windows Explorer (cùng thư mục gốc + cùng đuôi + gần bằng dung lượng)
+      const matchedDiskPaths = new Set(state.docs.filter(d => !d.missingOriginal && d.fullPath).map(d => d.fullPath.replace(/\\/g, '/').normalize('NFC').toLowerCase()));
+      for (const doc of state.docs) {
+        if (!doc.missingOriginal) continue;
+        const oldDir = doc.fullPath ? doc.fullPath.replace(/[\\/][^\\/]+$/, '').toLowerCase() : '';
+        const oldExt = getFileExt(doc.name);
+        const renamedHit = diskFiles.find(item => {
+          const itemKey = item.fullPath.replace(/\\/g, '/').normalize('NFC').toLowerCase();
+          if (matchedDiskPaths.has(itemKey)) return false;
+          const itemDir = item.fullPath.replace(/[\\/][^\\/]+$/, '').toLowerCase();
+          return oldDir && itemDir === oldDir && getFileExt(item.name) === oldExt && Math.abs((item.size || 0) - (doc.size || 0)) <= 1024;
+        });
+        if (renamedHit) {
+          doc.name = renamedHit.name;
+          doc.fullPath = renamedHit.fullPath;
+          doc.rootFolder = renamedHit.rootFolder;
+          doc.size = renamedHit.size;
+          doc.missingOriginal = false;
+          matchedDiskPaths.add(renamedHit.fullPath.replace(/\\/g, '/').normalize('NFC').toLowerCase());
         }
       }
       const existingPaths = new Set(state.docs.map(d => [...getDocPathParts(d), d.name].join('/').normalize('NFC').toLowerCase()));
@@ -3898,8 +3920,8 @@
         ${doc.note ? `<div class="note-box">📝 ${escapeHtml(doc.note)}</div>` : ''}
         <div class="doc-actions">
           <button class="btn-xs btn-primary" onclick="openPreview('${doc.id}')">👁 Xem trước</button>
-          <button class="btn-xs" onclick="openOriginalById('${doc.id}')">📂 Mở file gốc</button>
-          ${isElectron && !doc.missingOriginal ? `<button class="btn-xs" onclick="showDocFolder('${doc.id}')" title="Mở thư mục chứa file &amp; chép đường dẫn">📁 Thư mục</button>` : ''}
+          <button class="btn-xs" onclick="openOriginalById('${doc.id}')">📂 Mở file</button>
+          ${isElectron && !doc.missingOriginal ? `<button class="btn-xs" onclick="showDocFolder('${doc.id}')" title="Mở thư mục chứa file &amp; chép đường dẫn">📁 Mở thư mục</button>` : ''}
           ${isElectron && !doc.missingOriginal && (doc.ext === 'doc' || doc.ext === 'docx') ? `<button class="btn-xs" onclick="quickFormatNd30('${doc.id}')" title="Chuẩn hóa nhanh theo NĐ 30/2020/NĐ-CP">📐 NĐ 30</button>` : ''}
           ${isElectron && !doc.missingOriginal && (doc.ext === 'doc' || doc.ext === 'docx') ? `<button class="btn-xs" onclick="openExtraTool('word2pptx', '${doc.id}')" title="Tạo bài trình chiếu PowerPoint tự động từ văn bản này">📽️ Tạo PPTX</button>` : ''}
           <button class="btn-xs" onclick="openEditDoc('${doc.id}', true)">📝 ${doc.note ? 'Sửa ghi chú' : 'Thêm ghi chú'}</button>
@@ -3955,7 +3977,8 @@
                 <td>
                   <div style="display:flex; flex-wrap:nowrap; gap:5px; align-items:center;">
                     <button class="btn-xs btn-primary" style="white-space:nowrap;" onclick="openPreview('${doc.id}')">👁 Xem</button>
-                    <button class="btn-xs" style="white-space:nowrap;" onclick="openOriginalById('${doc.id}')">📂 Mở gốc</button>
+                    <button class="btn-xs" style="white-space:nowrap;" onclick="openOriginalById('${doc.id}')">📂 Mở file</button>
+                    ${isElectron && !doc.missingOriginal ? `<button class="btn-xs" style="white-space:nowrap;" onclick="showDocFolder('${doc.id}')" title="Mở thư mục chứa file">📁 Mở thư mục</button>` : ''}
                     <button class="btn-xs" style="white-space:nowrap;" onclick="openEditDoc('${doc.id}', true)">📝 Ghi chú</button>
                     <button class="btn-xs" style="white-space:nowrap;" onclick="openEditDoc('${doc.id}', false)">✏ Sửa</button>
                     <button class="btn-xs btn-danger" style="white-space:nowrap;" onclick="deleteDocById('${doc.id}')">🗑</button>
@@ -4081,6 +4104,16 @@
     const doc = state.docs.find(d => d.id === id);
     if (!doc) return;
 
+    const oldName = doc.name;
+    let newName = ($('edit-doc-name').value || '').trim();
+    if (newName) {
+      const oldExt = getFileExt(oldName);
+      if (oldExt && !getFileExt(newName)) newName += '.' + oldExt;
+      newName = newName.replace(/[\\/:*?"<>|]+/g, ' ').trim();
+    } else {
+      newName = oldName;
+    }
+
     const oldParts = getDocPathParts(doc);
     doc.category = $('edit-doc-cat').value || 'Khác';
     doc.docDate = $('edit-doc-date').value || doc.docDate;
@@ -4090,6 +4123,19 @@
     doc.deadline = $('edit-doc-deadline').value || '';
 
     const newParts = getStandardTreeParts(doc);
+    if (newName !== oldName && isElectron && !doc.missingOriginal) {
+      const oldFull = doc.fullPath || [doc.rootFolder || state.nativeRootPath, ...oldParts, oldName].join('\\');
+      const rootF = doc.rootFolder || state.nativeRootPath;
+      const mvRes = await window.ElectronBridge.moveFile(oldFull, rootF, oldParts, newName);
+      if (mvRes && mvRes.ok) {
+        doc.name = newName;
+        doc.ext = getFileExt(newName);
+        doc.typeGroup = getTypeGroup(doc.ext);
+        doc.fullPath = mvRes.newPath;
+      }
+    } else if (newName !== oldName) {
+      doc.name = newName;
+    }
     if (oldParts.join('/') !== newParts.join('/')) {
       await moveDocFileOnDisk(doc, oldParts, newParts);
     }
@@ -5704,14 +5750,14 @@
         state.folderName = savedName || savedFolders[0];
         updateStorageStatusUI();
         await rescanFolder(true);
-        await window.ElectronBridge.watchFolder(state.nativeRootPath);
+        await window.ElectronBridge.watchFolder(state.nativeFolders && state.nativeFolders.length > 0 ? state.nativeFolders : state.nativeRootPath);
       } else if (savedRoot) {
         state.nativeFolders = [savedRoot];
         state.nativeRootPath = savedRoot;
         state.folderName = savedName || savedRoot;
         updateStorageStatusUI();
         await rescanFolder(true);
-        await window.ElectronBridge.watchFolder(savedRoot);
+        await window.ElectronBridge.watchFolder(state.nativeFolders && state.nativeFolders.length > 0 ? state.nativeFolders : savedRoot);
       }
 
       // Tự động kiểm tra OTA ngầm khi mở app, khi focus lại & mỗi 30 giây (đỏ nút ngay tức thì khi có bản mới)

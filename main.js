@@ -7,7 +7,7 @@ const AdmZip = require('adm-zip');
 const os = require('os');
 
 let mainWindow = null;
-let activeWatcher = null;
+let activeWatchers = [];
 let watchDebounce = null;
 
 const DEFAULT_GITHUB_REPO = 'truong787833/quan-ly-van-ban';
@@ -339,24 +339,28 @@ ipcMain.handle('convert-ppt-for-preview', async (_e, fullPath) => {
   }
 });
 
-ipcMain.handle('watch-folder', async (_e, rootPath) => {
-  if (activeWatcher) {
-    try { activeWatcher.close(); } catch (e) {}
-    activeWatcher = null;
+ipcMain.handle('watch-folder', async (_e, rootPaths) => {
+  activeWatchers.forEach(w => { try { w.close(); } catch (e) {} });
+  activeWatchers = [];
+  const list = Array.isArray(rootPaths) ? rootPaths : [rootPaths];
+  let watchedCount = 0;
+  for (const rp of list) {
+    if (!rp || !fs.existsSync(rp)) continue;
+    try {
+      const w = fs.watch(rp, { recursive: true }, (_eventType, filename) => {
+        if (!filename || filename.includes('_quan_ly_van_ban_index.json') || filename.startsWith('~$')) return;
+        clearTimeout(watchDebounce);
+        watchDebounce = setTimeout(() => {
+          if (mainWindow && !mainWindow.isDestroyed()) {
+            mainWindow.webContents.send('folder-changed', { filename });
+          }
+        }, 700);
+      });
+      activeWatchers.push(w);
+      watchedCount++;
+    } catch (e) {}
   }
-  if (!rootPath || !fs.existsSync(rootPath)) return false;
-  try {
-    activeWatcher = fs.watch(rootPath, { recursive: true }, (_eventType, filename) => {
-      if (!filename || filename.includes('_quan_ly_van_ban_index.json') || filename.startsWith('~$')) return;
-      clearTimeout(watchDebounce);
-      watchDebounce = setTimeout(() => {
-        if (mainWindow && !mainWindow.isDestroyed()) {
-          mainWindow.webContents.send('folder-changed', { filename });
-        }
-      }, 700);
-    });
-    return true;
-  } catch (e) { return false; }
+  return watchedCount > 0;
 });
 
 // ==================== GITHUB OTA UPDATER (SIÊU NHANH, CHỐNG LẶP, DỌN FILE TẠM) ====================

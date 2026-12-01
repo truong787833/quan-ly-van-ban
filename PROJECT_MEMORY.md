@@ -15,6 +15,10 @@
   - `SafeStorage` wrapper + in-memory fallback + Watchdog chống kẹt màn che.
 
 ## 2. Nhật ký câu lệnh & Quyết định của người dùng
+- **Bản v1.4.6 — Tự động đồng bộ đổi tên file & nút `Mở file` / `Mở thư mục` ở cả Bảng (01/12/2026)**:
+  - Sửa `btn-save-edit-doc` (`quan-ly-van-ban.html`) để khi đổi `Tên file` trong modal *Sửa thông tin* thì đổi luôn tên file thật trên đĩa và trong mục lục.
+  - Nâng cấp `watch-folder` (`main.js`) theo dõi đồng loạt tất cả thư mục đã kết nối (`nativeFolders`), kết hợp `rescanFolder` tự nhận diện file vừa đổi tên ngoài Windows Explorer (cùng thư mục + đuôi + dung lượng) để cập nhật tên mới ngay lập tức.
+  - Đổi nhãn nút `Mở gốc` / `Mở file gốc` thành `Mở file` và thêm nút `📁 Mở thư mục` vào cả chế độ xem Bảng lẫn Thẻ.
 - **Bản v1.4.5 — Xóa Nhắc việc & thêm Tìm-Thay thế hàng loạt Word + Gộp PDF (01/12/2026)**:
   - Xóa thẻ `⏰ Nhắc việc` trên Bảng tổng quan và dòng hạn chót trên thẻ tài liệu theo yêu cầu người dùng.
   - Thêm Công cụ #9 `batch-replace-word` (`main.js`, `preload.js`, `quan-ly-van-ban.html`): tìm & thay thế chữ hàng loạt trong nhiều file Word (cả nội dung lẫn Header/Footer), có thanh `%` trực tiếp và sao lưu gốc vào `_Backup_Replace` (bỏ qua khi quét).

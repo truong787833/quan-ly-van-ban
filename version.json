@@ -1,6 +1,6 @@
 {
-  "version": "1.4.5",
+  "version": "1.4.6",
   "releaseDate": "2026-12-01",
-  "notes": "v1.4.5: Xóa thẻ Nhắc việc trên Bảng tổng quan; thêm Công cụ #9 (Tìm & Thay thế chữ hàng loạt Word có % tiến trình & sao lưu) và Công cụ #10 (Gộp Word/PDF/Ảnh thành 1 PDF tổng hợp).",
+  "notes": "v1.4.6: Sửa lỗi đổi tên file cả trong app lẫn ngoài Windows Explorer (tự theo dõi đồng loạt tất cả thư mục kết nối & tự nhận diện file vừa đổi tên); đổi tên nút thành 'Mở file' và thêm 'Mở thư mục' ở cả chế độ Bảng.",
   "otaUrl": "https://github.com/truong787833/quan-ly-van-ban/releases/latest/download/latest_ota_package.zip"
 }
