@@ -1,6 +1,6 @@
 {
-  "version": "1.4.9",
+  "version": "1.5.0",
   "releaseDate": "2026-12-01",
-  "notes": "v1.4.9: Sửa lỗi bảng ở mục Huấn luyện bị tràn khung phải (giới hạn chiều rộng cột Tên văn bản & Ghi chú để nút Thao tác luôn nằm gọn); mở rộng tự động nhận diện file di chuyển giữa các thư mục kết nối.",
+  "notes": "v1.5.0: Sửa lỗi activeWatcher is not defined khi đóng cửa sổ trong main.js.",
   "otaUrl": "https://github.com/truong787833/quan-ly-van-ban/releases/latest/download/latest_ota_package.zip"
 }

@@ -15,6 +15,8 @@
   - `SafeStorage` wrapper + in-memory fallback + Watchdog chống kẹt màn che.
 
 ## 2. Nhật ký câu lệnh & Quyết định của người dùng
+- **Bản v1.5.0 — Sửa lỗi `activeWatcher is not defined` khi đóng app (01/12/2026)**:
+  - Cập nhật `app.on('window-all-closed')` trong `main.js` dùng `activeWatchers.forEach(...)` thay cho biến cũ `activeWatcher` và đồng bộ trực tiếp vào thư mục cài đặt trên máy.
 - **Bản v1.4.9 — Khắc phục bảng Huấn luyện tràn khung & tự nhận diện di chuyển file (01/12/2026)**:
   - Giới hạn `max-width: 240px` + `overflow-wrap: anywhere` cho cột `Tên văn bản` và `140px` cho cột `Ghi chú` trong `table.doc-table` (`quan-ly-van-ban.html`) để toàn bộ cột `Thao tác` (kể cả nút Xóa) luôn nằm gọn trong khung ở mọi danh mục.
   - Mở rộng `rescanFolder` tự nhận diện cả file bị **di chuyển** sang thư mục khác trong nhóm thư mục đã kết nối (cập nhật `fullPath`, `rootFolder`, `diskParts` không tạo bản trùng).

@@ -113,9 +113,8 @@ app.whenReady().then(() => {
 });
 
 app.on('window-all-closed', () => {
-  if (activeWatcher) {
-    try { activeWatcher.close(); } catch (e) {}
-  }
+  activeWatchers.forEach(w => { try { w.close(); } catch (e) {} });
+  activeWatchers = [];
   if (process.platform !== 'darwin') app.quit();
 });
 
