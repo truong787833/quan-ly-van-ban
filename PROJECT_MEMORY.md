@@ -15,6 +15,8 @@
   - `SafeStorage` wrapper + in-memory fallback + Watchdog chống kẹt màn che.
 
 ## 2. Nhật ký câu lệnh & Quyết định của người dùng
+- **Bản v1.4.7 — Sửa thông báo hướng dẫn chọn thư mục trên máy mới cài (01/12/2026)**:
+  - Tách điều kiện `!isElectron` và `!state.nativeRootPath` ở `openOriginalById`, `nd30_create`, `word2pptx`, `batch_replace`, `merge_pdf` để trên máy mới cài `.exe` chưa bấm `Chọn Thư Mục Văn Bản` sẽ hiện đúng hướng dẫn + nút `📁 Chọn Thư Mục Văn Bản ngay` thay vì báo nhầm trình duyệt Edge/Chrome.
 - **Bản v1.4.6 — Tự động đồng bộ đổi tên file & nút `Mở file` / `Mở thư mục` ở cả Bảng (01/12/2026)**:
   - Sửa `btn-save-edit-doc` (`quan-ly-van-ban.html`) để khi đổi `Tên file` trong modal *Sửa thông tin* thì đổi luôn tên file thật trên đĩa và trong mục lục.
   - Nâng cấp `watch-folder` (`main.js`) theo dõi đồng loạt tất cả thư mục đã kết nối (`nativeFolders`), kết hợp `rescanFolder` tự nhận diện file vừa đổi tên ngoài Windows Explorer (cùng thư mục + đuôi + dung lượng) để cập nhật tên mới ngay lập tức.

@@ -4604,18 +4604,41 @@
     showToast('✔ Đã chuẩn hóa NĐ 30 thành công!');
   };
 
+  function renderNeedFolderInModal(bodyEl) {
+    bodyEl.innerHTML = `
+      <div style="background:#fffbeb; border:1px solid #fde68a; color:#92400e; padding:12px; border-radius:8px; line-height:1.5;">
+        <strong>📁 Bạn chưa chọn thư mục lưu văn bản trên máy!</strong><br>
+        Vui lòng chọn 1 thư mục lưu trên máy tính (chỉ chọn 1 lần đầu) để phần mềm lưu file thật và chạy đầy đủ các tính năng Word / PowerPoint / PDF.
+      </div>
+      <div style="margin-top:10px;">
+        <button class="btn-primary" onclick="closeModal('extra-tool-modal'); document.getElementById('btn-connect-folder').click();">📁 Chọn Thư Mục Văn Bản ngay</button>
+      </div>
+    `;
+    openModal('extra-tool-modal');
+  }
+
   window.openOriginalById = async function(id) {
     const doc = state.docs.find(d => d.id === id);
     if (!doc) return;
 
     // Trong phần mềm .exe (Electron): mở thẳng bằng Microsoft Word / Excel / phần mềm mặc định trên Windows!
-    if (isElectron && state.nativeRootPath) {
+    if (isElectron) {
+      if (!state.nativeRootPath && !doc.fullPath) {
+        const go = await showNiceConfirm(
+          '📁 Chưa chọn thư mục lưu trên máy',
+          '<p>Vui lòng bấm <strong>Chọn Thư Mục Văn Bản</strong> ở góc trên bên trái để lưu file thật trên máy, sau đó bạn có thể mở trực tiếp bằng Word / Excel / PowerPoint.</p>',
+          '📁 Chọn thư mục ngay',
+          'Để sau'
+        );
+        if (go) $('btn-connect-folder').click();
+        return;
+      }
       const fullP = doc.fullPath || [state.nativeRootPath, ...getDocPathParts(doc), doc.name].join('\\');
       const res = await window.ElectronBridge.openOriginalPath(fullP);
       if (!res.ok) {
-        showNiceAlert('Không mở được file gốc', `<p>${escapeHtml(res.error || 'Không tìm thấy file trên máy.')}</p><div style="background:var(--bg-subtle); padding:8px 10px; border-radius:8px; border:1px solid var(--border-color); font-weight:700; word-break:break-word;">${escapeHtml(fullP)}</div>`);
+        showNiceAlert('Không mở được file', `<p>${escapeHtml(res.error || 'Không tìm thấy file trên máy.')}</p><div style="background:var(--bg-subtle); padding:8px 10px; border-radius:8px; border:1px solid var(--border-color); font-weight:700; word-break:break-word;">${escapeHtml(fullP)}</div>`);
       } else {
-        showToast(`Đang mở file gốc bằng phần mềm trên máy: ${doc.name}`);
+        showToast(`Đang mở file bằng phần mềm trên máy: ${doc.name}`);
       }
       return;
     }
@@ -4993,11 +5016,12 @@
       };
     } else if (toolKey === 'nd30_create') {
       titleEl.textContent = '7. Tạo nhanh văn bản mới chuẩn Nghị định 30/2020/NĐ-CP';
-      if (!isElectron || !state.nativeRootPath) {
-        bodyEl.innerHTML = '<p>Vui lòng chạy bản phần mềm <strong>.exe</strong> và bấm <strong>Chọn Thư Mục Văn Bản</strong> trước khi tạo file Word mới.</p>';
+      if (!isElectron) {
+        bodyEl.innerHTML = '<p>Chức năng này chỉ chạy trên bản phần mềm <strong>.exe</strong> (có Microsoft Word trên máy).</p>';
         openModal('extra-tool-modal');
         return;
       }
+      if (!state.nativeRootPath) { renderNeedFolderInModal(bodyEl); return; }
       const todayVN = formatVNDate(toISODate(new Date())).split('/');
       bodyEl.innerHTML = `
         <div class="upload-fields-grid">
@@ -5299,11 +5323,12 @@
       };
     } else if (toolKey === 'word2pptx') {
       titleEl.textContent = '8. Tạo bài trình chiếu PowerPoint (.pptx) tự động từ Word';
-      if (!isElectron || !state.nativeRootPath) {
+      if (!isElectron) {
         bodyEl.innerHTML = '<p>Chức năng này chỉ chạy trên bản phần mềm <strong>.exe</strong> (có Microsoft Word &amp; PowerPoint trên máy).</p>';
         openModal('extra-tool-modal');
         return;
       }
+      if (!state.nativeRootPath) { renderNeedFolderInModal(bodyEl); return; }
       const wordDocs = state.docs.filter(d => (d.ext === 'docx' || d.ext === 'doc') && !d.missingOriginal);
       if (wordDocs.length === 0) {
         bodyEl.innerHTML = '<p>Chưa có văn bản Word (.docx/.doc) nào trong kho để tạo PowerPoint.</p>';
@@ -5390,11 +5415,12 @@
       };
     } else if (toolKey === 'batch_replace') {
       titleEl.textContent = '9. Tìm & Thay thế chữ hàng loạt trong nhiều file Word';
-      if (!isElectron || !state.nativeRootPath) {
+      if (!isElectron) {
         bodyEl.innerHTML = '<p>Chức năng này chỉ chạy trên bản phần mềm <strong>.exe</strong> (có Microsoft Word trên máy).</p>';
         openModal('extra-tool-modal');
         return;
       }
+      if (!state.nativeRootPath) { renderNeedFolderInModal(bodyEl); return; }
       const wordDocs = state.docs.filter(d => (d.ext === 'docx' || d.ext === 'doc') && !d.missingOriginal);
       if (wordDocs.length === 0) {
         bodyEl.innerHTML = '<p>Chưa có file Word nào trong kho.</p>';
@@ -5488,11 +5514,12 @@
       };
     } else if (toolKey === 'merge_pdf') {
       titleEl.textContent = '10. Gộp nhiều file Word / PDF / Ảnh thành 1 PDF tổng hợp';
-      if (!isElectron || !state.nativeRootPath) {
+      if (!isElectron) {
         bodyEl.innerHTML = '<p>Chức năng này chỉ chạy trên bản phần mềm <strong>.exe</strong>.</p>';
         openModal('extra-tool-modal');
         return;
       }
+      if (!state.nativeRootPath) { renderNeedFolderInModal(bodyEl); return; }
       const mergeable = state.docs.filter(d => ['pdf', 'doc', 'docx', 'png', 'jpg', 'jpeg'].includes((d.ext || '').toLowerCase()) && !d.missingOriginal);
       if (mergeable.length === 0) {
         bodyEl.innerHTML = '<p>Chưa có file Word, PDF hoặc Ảnh nào để gộp.</p>';
