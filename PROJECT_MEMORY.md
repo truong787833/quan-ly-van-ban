@@ -15,6 +15,8 @@
   - `SafeStorage` wrapper + in-memory fallback + Watchdog chống kẹt màn che.
 
 ## 2. Nhật ký câu lệnh & Quyết định của người dùng
+- **Bản v1.6.0 — Tích hợp độc lập Trợ lý Soạn thảo & Chuẩn hóa 13 mẫu NĐ 30 (03/12/2026)**:
+  - Thêm Công cụ #11 (`nd30_assistant`) vào `quan-ly-van-ban.html` chạy hoàn toàn offline trong app (không cần server ngoài): hỗ trợ đủ 13 loại văn bản chuẩn NĐ 30/2020/NĐ-CP, xem trước A4 trực tiếp, chấm điểm 4 tiêu chí thể thức/nội dung/ký duyệt, nút tự động chuẩn hóa lỗi Markdown/thiếu mục, nạp `.docx`/`.txt`, in/xuất PDF và lưu thẳng thành file `.docx` vào danh mục đang chọn.
 - **Bản v1.5.3 — Sửa lỗi cập nhật tên mới & đường dẫn sau khi đổi tên file (01/12/2026)**:
   - Sửa `btn-save-edit-doc` (`quan-ly-van-ban.html`) nhận đúng giá trị chuỗi đường dẫn trả về từ `ElectronBridge.moveFile(...)` (thay vì kiểm tra nhầm `mvRes.ok`), giúp cập nhật `doc.name` và `doc.fullPath` ngay lập tức để `Mở file` / `Mở thư mục` hoạt động chuẩn sau khi đổi tên.
 - **Bản v1.5.2 — Cho phép nhập sửa trực tiếp ô Tên file trong hộp thoại Sửa thông tin (01/12/2026)**:

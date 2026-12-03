@@ -1,6 +1,6 @@
 {
-  "version": "1.5.3",
-  "releaseDate": "2026-12-01",
-  "notes": "v1.5.3: Sửa lỗi không cập nhật tên mới & đường dẫn file trên app sau khi đổi tên file trên đĩa (moveFile trả về chuỗi đường dẫn mới).",
+  "version": "1.6.0",
+  "releaseDate": "2026-12-03",
+  "notes": "v1.6.0: Tích hợp Công cụ #11 - Trợ lý Soạn thảo & Chuẩn hóa Văn bản NĐ 30 (13 mẫu, xem trước A4 trực tiếp, chấm điểm thể thức, nạp .docx/.txt, lưu thẳng thành Word hoặc in/xuất PDF).",
   "otaUrl": "https://github.com/truong787833/quan-ly-van-ban/releases/latest/download/latest_ota_package.zip"
 }
