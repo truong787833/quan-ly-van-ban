@@ -1,6 +1,6 @@
 {
-  "version": "1.7.1",
+  "version": "1.7.2",
   "releaseDate": "2026-12-03",
-  "notes": "v1.7.1: Cập nhật model Gemini mới nhất (gemini-3.5-flash, gemini-3.5-flash-lite, gemini-3.6-flash, gemini-3.8-flash) thay cho gemini-2.5 đã ngừng hỗ trợ từ 01/12/2026 + tự động dò danh sách model đang hoạt động từ Google API.",
+  "notes": "v1.7.2: Nút Quét AI tất cả trang tự động quét và ghép toàn bộ các trang PDF (1, 2, 3...) vào 1 file Word .docx có ngắt trang & bảng chuẩn; sửa lỗi không tải/lưu được .docx từ kết quả AI (bỏ gửi buffer PDF thừa, bọc mảng PowerShell an toàn, lọc bỏ khung ```markdown).",
   "otaUrl": "https://github.com/truong787833/quan-ly-van-ban/releases/latest/download/latest_ota_package.zip"
 }

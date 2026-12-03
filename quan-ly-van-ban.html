@@ -6414,7 +6414,7 @@
           <button type="button" class="btn-primary" id="poc-scan-page" style="padding:6px 10px; font-size:12px;">🔍 Quét trang này</button>
           <button type="button" class="btn-primary" id="poc-scan-all" style="padding:6px 10px; font-size:12px; background:#0f766e; border-color:#0f766e;">📑 Quét tất cả</button>
           <button type="button" class="btn-secondary" id="poc-force-ocr" style="padding:6px 9px; font-size:12px;" title="Dùng khi PDF là ảnh scan hoặc lỗi font TCVN3/VNI">📷 OCR Offline</button>
-          <button type="button" class="btn-primary" id="poc-ai-scan" style="padding:6px 10px; font-size:12px; background:#7c3aed; border-color:#7c3aed;" title="Đọc chuẩn 100% bảng nhiều cột, ảnh mờ, trang xoay ngược bằng Gemini Vision">🤖 Quét AI Chuẩn Bảng</button>
+          <button type="button" class="btn-primary" id="poc-ai-scan" style="padding:6px 10px; font-size:12px; background:#7c3aed; border-color:#7c3aed;" title="Đọc chuẩn 100% TẤT CẢ các trang PDF bằng Gemini Vision và ghép thành 1 file">🤖 Quét AI tất cả trang</button>
           <button type="button" class="btn-secondary" id="poc-ai-key" style="padding:6px 8px; font-size:12px;" title="Cài đặt Gemini API Key miễn phí">⚙ Key AI</button>
         </div>
         <div id="poc-key-bar" style="display:none; align-items:center; gap:8px; flex-wrap:wrap; background:#f5f3ff; border:1px solid #c4b5fd; padding:8px 10px; border-radius:8px; margin-bottom:10px;">
@@ -6810,19 +6810,19 @@
           return;
         }
 
-        const pages = [curPage];
+        const pages = Array.from({ length: curPdf.numPages }, (_, i) => i + 1);
         const parts = [];
         try {
           for (const pNum of pages) {
             const page = await curPdf.getPage(pNum);
             const txt = await aiScanPdfPage(page, pNum, curPdf.numPages, apiKey);
-            parts.push(txt);
+            parts.push(pages.length > 1 ? `--- TRANG ${pNum} ---\n${txt}` : txt);
           }
           $('poc-out').value = parts.join('\n\n').trim();
           $('poc-status').style.color = '#15803d';
-          $('poc-status').textContent = `✔ Hoàn tất Quét AI Chuẩn Bảng (Trang ${curPage})`;
+          $('poc-status').textContent = `✔ Hoàn tất Quét AI Chuẩn Bảng (${pages.length}/${curPdf.numPages} trang)`;
           if (/^\|.*\|$/m.test($('poc-out').value)) setPocRightMode('tbl');
-          showToast('✔ Đã trích xuất chuẩn xác chữ & bảng từ PDF bằng AI!');
+          showToast(`✔ Đã quét xong toàn bộ ${pages.length} trang PDF! Anh bấm "📄 Xuất PDF → Word (.docx)" để lưu gộp 1 file.`);
         } catch (err) {
           $('poc-status').style.color = '#dc2626';
           $('poc-status').textContent = `✖ Lỗi AI: ${err.message}`;
@@ -6889,20 +6889,30 @@
         btn.disabled = true;
         btn.innerHTML = '⏳ Đang xuất sang Word...';
         try {
+          const useScanned = curIsScanPage || /^\|.*\|$/m.test(scannedTxt);
           const res = await window.ElectronBridge.pdfToDocx({
-            pdfPath: curPdfPath,
-            pdfBytes: curPdfPath ? null : curPdfBytes,
-            scannedText: curIsScanPage ? scannedTxt : '',
+            pdfPath: useScanned ? '' : curPdfPath,
+            pdfBytes: (useScanned || curPdfPath) ? null : curPdfBytes,
+            scannedText: useScanned ? scannedTxt : '',
             defaultName: curPdfName,
             defaultDir: state.nativeRootPath || ''
           });
           if (res && res.canceled) return;
           if (!res || !res.ok) {
-            showNiceAlert('Lỗi chuyển PDF sang Word', `<p>${escapeHtml((res && res.error) || 'Không thể chuyển đổi.')}</p>`);
+            const errMsg = (res && res.error) || 'Không thể chuyển đổi sang Word.';
+            $('poc-status').style.color = '#dc2626';
+            $('poc-status').textContent = '✖ Lỗi xuất Word: ' + errMsg;
+            showToast('Lỗi xuất Word: ' + errMsg, 'error');
             return;
           }
           const outName = (res.outPath || '').split(/[\\/]/).pop();
+          $('poc-status').style.color = '#15803d';
+          $('poc-status').textContent = `✔ Đã lưu file Word "${outName}" và đang mở!`;
           showToast(`✔ Đã xuất chuẩn khuôn mẫu sang "${outName}" và đang mở Word!`);
+        } catch (err) {
+          $('poc-status').style.color = '#dc2626';
+          $('poc-status').textContent = '✖ Lỗi xuất Word: ' + err.message;
+          showToast('Lỗi xuất Word: ' + err.message, 'error');
         } finally {
           if (btn) { btn.disabled = false; btn.innerHTML = oldHtml; }
         }

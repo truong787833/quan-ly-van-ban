@@ -2094,25 +2094,31 @@ ipcMain.handle('pdf-to-docx', async (_e, opts) => {
       const flushTbl = () => {
         if (tbl.length > 0) { blocks.push({ type: 'table', rows: tbl }); tbl = []; }
       };
-      for (const rawLine of scannedText.replace(/\r\n/g, '\n').split('\n')) {
+      const cleanedScan = scannedText
+        .replace(/```[a-zA-Z]*\r?\n?/g, '')
+        .replace(/```/g, '')
+        .replace(/\r\n/g, '\n');
+      for (const rawLine of cleanedScan.split('\n')) {
         const t = rawLine.trim();
-        if (/^---\s*TRANG\s+\d+\s*---$/i.test(t)) { flushTbl(); continue; }
+        if (/^---\s*TRANG\s+\d+\s*---$/i.test(t)) { flushTbl(); blocks.push({ type: 'pagebreak' }); continue; }
         if (/^\|.*\|$/.test(t)) {
           const cells = t.slice(1, -1).split('|').map(x => x.trim());
-          if (cells.every(c => /^[-:]+$/.test(c))) continue;
+          if (cells.every(c => /^[-:\s]*$/.test(c))) continue;
           tbl.push(cells);
           continue;
         }
         flushTbl();
-        if (t) blocks.push({ type: 'p', text: t });
+        if (t) blocks.push({ type: 'p', text: t.replace(/\*\*(.*?)\*\*/g, '$1').replace(/^#{1,6}\s*/, '') });
       }
       flushTbl();
+      if (blocks.length === 0) return { ok: false, error: 'Chưa có nội dung chữ hoặc bảng để xuất Word.' };
       tempJson = path.join(os.tmpdir(), `qlvb_scandocx_${Date.now()}.json`);
-      fs.writeFileSync(tempJson, JSON.stringify(blocks), 'utf8');
+      fs.writeFileSync(tempJson, JSON.stringify({ blocks }), 'utf8');
 
       const psBuild = `
         $ErrorActionPreference = 'Stop'
-        $blocks = [System.IO.File]::ReadAllText($env:QLVB_JSON, [System.Text.Encoding]::UTF8) | ConvertFrom-Json
+        $payload = [System.IO.File]::ReadAllText($env:QLVB_JSON, [System.Text.Encoding]::UTF8) | ConvertFrom-Json
+        $blocks = @($payload.blocks)
         $word = $null; $doc = $null
         try {
           $word = New-Object -ComObject Word.Application
@@ -2129,28 +2135,36 @@ ipcMain.handle('pdf-to-docx', async (_e, opts) => {
           $maxCols = 0
           foreach ($b in $blocks) {
             if ($b.type -eq 'table') {
-              foreach ($r in $b.rows) { if ($r.Count -gt $maxCols) { $maxCols = $r.Count } }
+              foreach ($r in @($b.rows)) { if (@($r).Count -gt $maxCols) { $maxCols = @($r).Count } }
             }
           }
           if ($maxCols -ge 5) { $ps.Orientation = 1 }
 
+          $hasWritten = $false
           foreach ($b in $blocks) {
-            if ($b.type -eq 'p') {
+            if ($b.type -eq 'pagebreak') {
+              if ($hasWritten) {
+                $pbRng = $doc.Range($doc.Content.End - 1, $doc.Content.End - 1)
+                $pbRng.InsertBreak(7)
+              }
+            } elseif ($b.type -eq 'p') {
+              $hasWritten = $true
               $rng = $doc.Range($doc.Content.End - 1, $doc.Content.End - 1)
-              $rng.Text = $b.text
+              $rng.Text = [string]$b.text
               $rng.Font.Name = 'Times New Roman'
               $rng.Font.Size = 13
-              $rng.Font.Bold = if ($b.text -match '^(I|II|III|IV|V|A|B|C)\.\s' -or $b.text -eq $b.text.ToUpper()) { 1 } else { 0 }
+              $rng.Font.Bold = if ($b.text -match '^(I|II|III|IV|V|A|B|C)\\.\\s' -or $b.text -eq $b.text.ToUpper()) { 1 } else { 0 }
               $rng.InsertParagraphAfter()
-            } elseif ($b.type -eq 'table' -and $b.rows.Count -gt 0) {
-              $rCount = $b.rows.Count
+            } elseif ($b.type -eq 'table' -and @($b.rows).Count -gt 0) {
+              $hasWritten = $true
+              $rowsList = @($b.rows)
+              $rCount = $rowsList.Count
               $cCount = 0
-              foreach ($r in $b.rows) { if ($r.Count -gt $cCount) { $cCount = $r.Count } }
+              foreach ($r in $rowsList) { if (@($r).Count -gt $cCount) { $cCount = @($r).Count } }
               if ($cCount -gt 0) {
                 $tRng = $doc.Range($doc.Content.End - 1, $doc.Content.End - 1)
                 $tblObj = $doc.Tables.Add($tRng, $rCount, $cCount)
                 $tblObj.Borders.Enable = 1
-                $tblObj.AllowAutoFit = $false
                 $tblObj.TopPadding = 3
                 $tblObj.BottomPadding = 3
                 $tblObj.LeftPadding = 4
@@ -2158,29 +2172,32 @@ ipcMain.handle('pdf-to-docx', async (_e, opts) => {
                 $tblObj.Range.Font.Name = 'Times New Roman'
                 $tblObj.Range.Font.Size = 11
 
-                # Tính độ rộng thông minh theo tỷ lệ nội dung từng cột (chuẩn bảng kế hoạch nhiều cột)
-                $usableMm = if ($ps.Orientation -eq 1) { 270.0 } else { 183.0 }
-                $weights = @()
-                $sumW = 0.0
-                for ($ci = 0; $ci -lt $cCount; $ci++) {
-                  $maxLen = 3
-                  for ($ri = 0; $ri -lt $rCount; $ri++) {
-                    if ($ci -lt $b.rows[$ri].Count) {
-                      $l = ([string]$b.rows[$ri][$ci]).Trim().Length
-                      if ($l -gt $maxLen) { $maxLen = $l }
+                try {
+                  $tblObj.AllowAutoFit = $false
+                  $usableMm = if ($ps.Orientation -eq 1) { 268.0 } else { 181.0 }
+                  $weights = @()
+                  $sumW = 0.0
+                  for ($ci = 0; $ci -lt $cCount; $ci++) {
+                    $maxLen = 3
+                    for ($ri = 0; $ri -lt $rCount; $ri++) {
+                      $rArr = @($rowsList[$ri])
+                      if ($ci -lt $rArr.Count) {
+                        $l = ([string]$rArr[$ci]).Trim().Length
+                        if ($l -gt $maxLen) { $maxLen = $l }
+                      }
                     }
+                    $w = if ($maxLen -le 4) { 10.0 } elseif ($maxLen -le 10) { 15.0 } elseif ($maxLen -le 22) { 28.0 } elseif ($maxLen -le 45) { 48.0 } else { 85.0 }
+                    $weights += $w
+                    $sumW += $w
                   }
-                  $w = if ($maxLen -le 4) { 10.0 } elseif ($maxLen -le 10) { 15.0 } elseif ($maxLen -le 22) { 28.0 } elseif ($maxLen -le 45) { 48.0 } else { 85.0 }
-                  $weights += $w
-                  $sumW += $w
-                }
-                for ($ci = 0; $ci -lt $cCount; $ci++) {
-                  $colMm = [Math]::Max(9.0, ($weights[$ci] / $sumW) * $usableMm)
-                  $tblObj.Columns.Item($ci + 1).Width = $word.MillimetersToPoints($colMm)
-                }
+                  for ($ci = 0; $ci -lt $cCount; $ci++) {
+                    $colMm = [Math]::Max(9.0, ($weights[$ci] / $sumW) * $usableMm)
+                    $tblObj.Columns.Item($ci + 1).Width = $word.MillimetersToPoints($colMm)
+                  }
+                } catch {}
 
                 for ($ri = 0; $ri -lt $rCount; $ri++) {
-                  $rowArr = $b.rows[$ri]
+                  $rowArr = @($rowsList[$ri])
                   $nonEmptyCnt = 0
                   foreach ($x in $rowArr) { if (-not [string]::IsNullOrWhiteSpace([string]$x)) { $nonEmptyCnt++ } }
                   $isSubHeader = ($ri -gt 0 -and $nonEmptyCnt -le 2)
@@ -2197,7 +2214,7 @@ ipcMain.handle('pdf-to-docx', async (_e, opts) => {
                     } elseif ($isSubHeader) {
                       $cell.Font.Bold = 1
                       if ($ci -eq 0) { $cell.ParagraphFormat.Alignment = 1 }
-                    } elseif ($val -match '^\d{1,3}$' -or $val -eq 'nt' -or $val -eq '*' -or $ci -eq 0) {
+                    } elseif ($val -match '^\\d{1,3}$' -or $val -eq 'nt' -or $val -eq '*' -or $ci -eq 0) {
                       $cell.ParagraphFormat.Alignment = 1
                     }
                   }

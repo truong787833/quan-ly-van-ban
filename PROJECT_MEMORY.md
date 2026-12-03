@@ -15,6 +15,9 @@
   - `SafeStorage` wrapper + in-memory fallback + Watchdog chống kẹt màn che.
 
 ## 2. Nhật ký câu lệnh & Quyết định của người dùng
+- **Bản v1.7.2 — Quét AI gộp toàn bộ trang PDF & sửa lỗi lưu xuất file Word `.docx` (03/12/2026)**:
+  - Nâng cấp nút `🤖 Quét AI tất cả trang` (`quan-ly-van-ban.html`) quét trọn từ Trang 1 đến Trang cuối (giữ góc xoay riêng từng trang) và ghép liền nhau bằng dấu `--- TRANG X ---`.
+  - Sửa `pdf-to-docx` (`main.js`): lọc bỏ khung ```` ```markdown ````, ngắt trang Word chuẩn giữa các trang (`InsertBreak(7)`), bọc mảng `@($payload.blocks)` an toàn, bỏ gửi buffer PDF thừa qua IPC, và hiển thị trực tiếp thông báo/lỗi ngay trên thanh trạng thái `#poc-status`. Đã test tạo file `.docx` 3 trang 10 cột thành công (`15,604 bytes`).
 - **Bản v1.7.1 — Cập nhật Gemini 3.5/3.6/3.8 Flash & tự động dò model hoạt động (03/12/2026)**:
   - Thay thế các model Gemini 2.5 (đã ngừng hỗ trợ cho key mới từ 01/12/2026) bằng `gemini-3.5-flash`, `gemini-3.5-flash-lite`, `gemini-3.6-flash`, `gemini-3.8-flash`, `gemini-3-flash-preview` kết hợp tự động gọi `GET /v1beta/models` trong `main.js` để luôn chọn đúng model đang hoạt động cho API Key của người dùng.
 - **Bản v1.7.0 — Hoàn thiện Quét AI OCR qua `main.js` & Xuất Word `.docx` chuẩn tỷ lệ bảng (03/12/2026)**:
