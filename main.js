@@ -2063,26 +2063,115 @@ ipcMain.handle('pick-external-files', async (_e, opts) => {
 
 ipcMain.handle('pdf-to-docx', async (_e, opts) => {
   let tempPdf = '';
+  let tempJson = '';
   try {
-    const { pdfPath, pdfBytes, defaultName, defaultDir } = opts || {};
+    const { pdfPath, pdfBytes, scannedText, defaultName, defaultDir } = opts || {};
+    const useTextRebuild = typeof scannedText === 'string' && scannedText.trim().length > 0;
     let srcPdf = pdfPath;
-    if ((!srcPdf || !fs.existsSync(srcPdf)) && pdfBytes) {
-      tempPdf = path.join(os.tmpdir(), `qlvb_pdf2doc_${Date.now()}.pdf`);
-      fs.writeFileSync(tempPdf, Buffer.from(pdfBytes));
-      srcPdf = tempPdf;
-    }
-    if (!srcPdf || !fs.existsSync(srcPdf)) {
-      return { ok: false, error: 'Không tìm thấy file PDF nguồn để chuyển đổi.' };
+    if (!useTextRebuild) {
+      if ((!srcPdf || !fs.existsSync(srcPdf)) && pdfBytes) {
+        tempPdf = path.join(os.tmpdir(), `qlvb_pdf2doc_${Date.now()}.pdf`);
+        fs.writeFileSync(tempPdf, Buffer.from(pdfBytes));
+        srcPdf = tempPdf;
+      }
+      if (!srcPdf || !fs.existsSync(srcPdf)) {
+        return { ok: false, error: 'Không tìm thấy file PDF nguồn để chuyển đổi.' };
+      }
     }
 
-    const baseName = (defaultName || path.basename(srcPdf, path.extname(srcPdf)) || 'VanBan').replace(/[\\/:*?"<>|]+/g, ' ').trim();
+    const baseName = (defaultName || (srcPdf ? path.basename(srcPdf, path.extname(srcPdf)) : '') || 'VanBan').replace(/[\\/:*?"<>|]+/g, ' ').trim();
     const saveRes = await dialog.showSaveDialog(mainWindow, {
       title: 'Lưu file Word (.docx) chuyển từ PDF',
-      defaultPath: path.join(defaultDir || path.dirname(srcPdf) || app.getPath('documents'), `${baseName}.docx`),
+      defaultPath: path.join(defaultDir || (srcPdf ? path.dirname(srcPdf) : '') || app.getPath('documents'), `${baseName}.docx`),
       filters: [{ name: 'Word Document (*.docx)', extensions: ['docx'] }]
     });
     if (saveRes.canceled || !saveRes.filePath) return { canceled: true };
     const outPath = saveRes.filePath;
+
+    if (useTextRebuild) {
+      const blocks = [];
+      let tbl = [];
+      const flushTbl = () => {
+        if (tbl.length > 0) { blocks.push({ type: 'table', rows: tbl }); tbl = []; }
+      };
+      for (const rawLine of scannedText.replace(/\r\n/g, '\n').split('\n')) {
+        const t = rawLine.trim();
+        if (/^---\s*TRANG\s+\d+\s*---$/i.test(t)) { flushTbl(); continue; }
+        if (/^\|.*\|$/.test(t)) {
+          const cells = t.slice(1, -1).split('|').map(x => x.trim());
+          if (cells.every(c => /^[-:]+$/.test(c))) continue;
+          tbl.push(cells);
+          continue;
+        }
+        flushTbl();
+        if (t) blocks.push({ type: 'p', text: t });
+      }
+      flushTbl();
+      tempJson = path.join(os.tmpdir(), `qlvb_scandocx_${Date.now()}.json`);
+      fs.writeFileSync(tempJson, JSON.stringify(blocks), 'utf8');
+
+      const psBuild = `
+        $ErrorActionPreference = 'Stop'
+        $blocks = [System.IO.File]::ReadAllText($env:QLVB_JSON, [System.Text.Encoding]::UTF8) | ConvertFrom-Json
+        $word = $null; $doc = $null
+        try {
+          $word = New-Object -ComObject Word.Application
+          $word.Visible = $false
+          $word.DisplayAlerts = 0
+          $doc = $word.Documents.Add()
+          $ps = $doc.PageSetup
+          $ps.PaperSize = 7
+          $ps.TopMargin = $word.MillimetersToPoints(15)
+          $ps.BottomMargin = $word.MillimetersToPoints(15)
+          $ps.LeftMargin = $word.MillimetersToPoints(20)
+          $ps.RightMargin = $word.MillimetersToPoints(15)
+
+          $hasTable = $false
+          foreach ($b in $blocks) { if ($b.type -eq 'table') { $hasTable = $true; break } }
+          if ($hasTable -and $blocks.Count -gt 0) { $ps.Orientation = 1 }
+
+          foreach ($b in $blocks) {
+            if ($b.type -eq 'p') {
+              $rng = $doc.Range($doc.Content.End - 1, $doc.Content.End - 1)
+              $rng.Text = $b.text
+              $rng.Font.Name = 'Times New Roman'
+              $rng.Font.Size = 13
+              $rng.Font.Bold = if ($b.text -match '^(I|II|III|IV|V|A|B|C)\\.\\s' -or $b.text -eq $b.text.ToUpper()) { 1 } else { 0 }
+              $rng.InsertParagraphAfter()
+            } elseif ($b.type -eq 'table' -and $b.rows.Count -gt 0) {
+              $rCount = $b.rows.Count
+              $cCount = 0
+              foreach ($r in $b.rows) { if ($r.Count -gt $cCount) { $cCount = $r.Count } }
+              if ($cCount -gt 0) {
+                $tRng = $doc.Range($doc.Content.End - 1, $doc.Content.End - 1)
+                $tblObj = $doc.Tables.Add($tRng, $rCount, $cCount)
+                $tblObj.Borders.Enable = 1
+                $tblObj.Range.Font.Name = 'Times New Roman'
+                $tblObj.Range.Font.Size = 11.5
+                for ($ri = 0; $ri -lt $rCount; $ri++) {
+                  $rowArr = $b.rows[$ri]
+                  for ($ci = 0; $ci -lt $cCount; $ci++) {
+                    $val = if ($ci -lt $rowArr.Count) { [string]$rowArr[$ci] } else { '' }
+                    $cell = $tblObj.Cell($ri + 1, $ci + 1).Range
+                    $cell.Text = $val
+                    if ($ri -eq 0) { $cell.Font.Bold = 1; $cell.ParagraphFormat.Alignment = 1 }
+                  }
+                }
+                $after = $doc.Range($doc.Content.End - 1, $doc.Content.End - 1)
+                $after.InsertParagraphAfter()
+              }
+            }
+          }
+          $doc.SaveAs2($env:QLVB_OUT_DOCX, 16)
+        } finally {
+          if ($doc) { try { $doc.Close($false) } catch {} }
+          if ($word) { try { $word.Quit() } catch {} }
+        }
+      `;
+      await runWordPs(psBuild, { QLVB_JSON: tempJson, QLVB_OUT_DOCX: outPath });
+      await shell.openPath(outPath);
+      return { ok: true, outPath };
+    }
 
     const ps = `
       $ErrorActionPreference = 'Stop'
@@ -2105,5 +2194,6 @@ ipcMain.handle('pdf-to-docx', async (_e, opts) => {
     return { ok: false, error: 'Lỗi chuyển PDF sang Word (.docx): ' + err.message };
   } finally {
     if (tempPdf) { try { fs.unlinkSync(tempPdf); } catch {} }
+    if (tempJson) { try { fs.unlinkSync(tempJson); } catch {} }
   }
 });

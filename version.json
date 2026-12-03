@@ -1,6 +1,6 @@
 {
-  "version": "1.6.4",
+  "version": "1.6.5",
   "releaseDate": "2026-12-03",
-  "notes": "v1.6.4: Cho phép chọn từng file Ảnh/PDF/Word bất kỳ trên máy tính để gộp PDF (Mục 10) và thêm nút Xuất PDF sang Word (.docx) giữ chuẩn khuôn mẫu, chữ, bảng biểu (Mục 12).",
+  "notes": "v1.6.5: Nâng cấp Mục 12 xử lý chuẩn PDF ảnh scan bảng nhiều cột & trang xoay ngược (thêm nút Xoay 90°, tăng nét OCR Offline, thêm Quét AI Chuẩn Bảng Gemini, và dựng lại bảng biểu Word .docx thật từ nội dung đã quét).",
   "otaUrl": "https://github.com/truong787833/quan-ly-van-ban/releases/latest/download/latest_ota_package.zip"
 }

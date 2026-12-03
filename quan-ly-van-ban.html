@@ -6402,31 +6402,34 @@
       titleEl.textContent = '12. Xem, Quét chữ (OCR Tiếng Việt) & Copy chuẩn nội dung từ PDF';
       const pdfDocs = state.docs.filter(d => (d.ext || '').toLowerCase() === 'pdf' && !d.missingOriginal);
       bodyEl.innerHTML = `
-        <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center; background:#f8fafc; padding:10px; border-radius:8px; border:1px solid var(--border-color); margin-bottom:10px;">
-          <select id="poc-doc-sel" style="flex:1; min-width:240px; padding:6px 10px; border:1px solid var(--border-color); border-radius:8px; font-size:13px;">
-            <option value="">-- Chọn file PDF trong thư mục quản lý (${pdfDocs.length} file) --</option>
+        <div style="display:flex; flex-wrap:wrap; gap:6px; align-items:center; background:#f8fafc; padding:10px; border-radius:8px; border:1px solid var(--border-color); margin-bottom:10px;">
+          <select id="poc-doc-sel" style="flex:1; min-width:210px; padding:6px 10px; border:1px solid var(--border-color); border-radius:8px; font-size:13px;">
+            <option value="">-- Chọn file PDF trong thư mục (${pdfDocs.length} file) --</option>
             ${pdfDocs.map(d => `<option value="${d.id}" ${preselectedDocId === d.id ? 'selected' : ''}>${escapeHtml(d.name)} (${escapeHtml(d.category || 'Khác')})</option>`).join('')}
           </select>
-          <label class="btn-secondary" style="padding:6px 12px; font-size:12.5px; cursor:pointer; margin:0;">
-            📂 Mở file PDF từ máy...
+          <label class="btn-secondary" style="padding:6px 10px; font-size:12px; cursor:pointer; margin:0;">
+            📂 Mở PDF từ máy...
             <input type="file" id="poc-file-in" accept=".pdf" style="display:none;">
           </label>
-          <button type="button" class="btn-primary" id="poc-scan-page" style="padding:6px 12px; font-size:12.5px;">🔍 Quét trang này</button>
-          <button type="button" class="btn-primary" id="poc-scan-all" style="padding:6px 12px; font-size:12.5px; background:#0f766e; border-color:#0f766e;">📑 Quét tất cả trang</button>
-          <button type="button" class="btn-secondary" id="poc-force-ocr" style="padding:6px 10px; font-size:12px;" title="Dùng khi PDF là ảnh scan hoặc bị lỗi font TCVN3/VNI">📷 OCR Tiếng Việt</button>
+          <button type="button" class="btn-primary" id="poc-scan-page" style="padding:6px 10px; font-size:12px;">🔍 Quét trang này</button>
+          <button type="button" class="btn-primary" id="poc-scan-all" style="padding:6px 10px; font-size:12px; background:#0f766e; border-color:#0f766e;">📑 Quét tất cả</button>
+          <button type="button" class="btn-secondary" id="poc-force-ocr" style="padding:6px 9px; font-size:12px;" title="Dùng khi PDF là ảnh scan hoặc lỗi font TCVN3/VNI">📷 OCR Offline</button>
+          <button type="button" class="btn-primary" id="poc-ai-scan" style="padding:6px 10px; font-size:12px; background:#7c3aed; border-color:#7c3aed;" title="Đọc chuẩn 100% bảng nhiều cột, ảnh mờ, trang xoay ngược bằng Gemini Vision">🤖 Quét AI Chuẩn Bảng</button>
+          <button type="button" class="btn-secondary" id="poc-ai-key" style="padding:6px 8px; font-size:12px;" title="Cài đặt Gemini API Key miễn phí">⚙</button>
         </div>
         <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px; align-items:stretch;">
           <div style="border:1px solid var(--border-color); border-radius:10px; overflow:hidden; background:#e2e8f0; display:flex; flex-direction:column;">
             <div style="padding:7px 10px; background:#fff; border-bottom:1px solid var(--border-color); display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap;">
               <div style="display:flex; gap:4px; align-items:center;">
                 <button type="button" class="btn-secondary" id="poc-prev" style="padding:3px 8px; font-size:12px;">◀</button>
-                <span id="poc-page-info" style="font-size:12.5px; font-weight:700; min-width:85px; text-align:center;">Trang 0 / 0</span>
+                <span id="poc-page-info" style="font-size:12.5px; font-weight:700; min-width:80px; text-align:center;">Trang 0 / 0</span>
                 <button type="button" class="btn-secondary" id="poc-next" style="padding:3px 8px; font-size:12px;">▶</button>
               </div>
               <div style="display:flex; gap:4px; align-items:center;">
-                <button type="button" class="btn-secondary" id="poc-zout" style="padding:3px 8px; font-size:12px;">－</button>
-                <span id="poc-zoom-txt" style="font-size:12px; min-width:42px; text-align:center;">100%</span>
-                <button type="button" class="btn-secondary" id="poc-zin" style="padding:3px 8px; font-size:12px;">＋</button>
+                <button type="button" class="btn-secondary" id="poc-zout" style="padding:3px 7px; font-size:12px;">－</button>
+                <span id="poc-zoom-txt" style="font-size:12px; min-width:38px; text-align:center;">100%</span>
+                <button type="button" class="btn-secondary" id="poc-zin" style="padding:3px 7px; font-size:12px;">＋</button>
+                <button type="button" class="btn-secondary" id="poc-rotate" style="padding:3px 8px; font-size:12px;" title="Xoay trang 90° nếu ảnh bị nghiêng/ngược">↻ 90°</button>
               </div>
               <span id="poc-layer-badge" style="font-size:11.5px; font-weight:700; color:#475569;">Chưa mở PDF</span>
             </div>
@@ -6458,6 +6461,8 @@
       let curPdf = null;
       let curPage = 1;
       let curScale = 1.25;
+      let curRot = 0;
+      let curIsScanPage = false;
       let curPdfName = 'VanBan_PDF';
       let curPdfPath = '';
       let curPdfBytes = null;
@@ -6521,9 +6526,8 @@
         return outLines.join('\n');
       };
 
-      const ocrPdfPage = async (page, pageNum, totalPages) => {
-        const Tesseract = await ensureTesseract();
-        const vp = page.getViewport({ scale: 2.4 });
+      const renderPageToCanvas = async (page, scale = 2.5, enhanceContrast = false) => {
+        const vp = page.getViewport({ scale, rotation: ((page.rotate || 0) + curRot) % 360 });
         const cvs = document.createElement('canvas');
         cvs.width = vp.width;
         cvs.height = vp.height;
@@ -6531,6 +6535,22 @@
         ctx.fillStyle = '#ffffff';
         ctx.fillRect(0, 0, cvs.width, cvs.height);
         await page.render({ canvasContext: ctx, viewport: vp }).promise;
+        if (enhanceContrast) {
+          const imgData = ctx.getImageData(0, 0, cvs.width, cvs.height);
+          const d = imgData.data;
+          for (let i = 0; i < d.length; i += 4) {
+            const g = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+            const v = g < 165 ? Math.max(0, (g - 35) * 1.15) : 255;
+            d[i] = d[i + 1] = d[i + 2] = v;
+          }
+          ctx.putImageData(imgData, 0, 0);
+        }
+        return cvs;
+      };
+
+      const ocrPdfPage = async (page, pageNum, totalPages) => {
+        const Tesseract = await ensureTesseract();
+        const cvs = await renderPageToCanvas(page, 2.8, true);
 
         $('poc-status').textContent = `⏳ Đang OCR Tiếng Việt trang ${pageNum}/${totalPages}...`;
         const res = await Tesseract.recognize(cvs, 'vie', {
@@ -6543,10 +6563,38 @@
         return (res && res.data && res.data.text ? res.data.text : '').trim();
       };
 
+      const aiScanPdfPage = async (page, pageNum, totalPages, apiKey) => {
+        $('poc-status').textContent = `🤖 Đang đọc AI siêu chuẩn trang ${pageNum}/${totalPages}...`;
+        const cvs = await renderPageToCanvas(page, 2.0, false);
+        const b64 = cvs.toDataURL('image/jpeg', 0.92).split(',')[1];
+        const prompt = 'Hãy trích xuất CHÍNH XÁC 100% toàn bộ chữ Tiếng Việt và số liệu có trong ảnh trang văn bản này (tự đọc đúng kể cả nếu ảnh bị xoay ngang hoặc lộn ngược). Nếu có bảng biểu, hãy giữ nguyên cấu trúc bảng bằng Markdown pipe | cột 1 | cột 2 | ... |. Tuyệt đối không tự bịa thêm chữ, không giải thích dài dòng, chỉ trả về đúng nội dung văn bản.';
+        const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{
+              parts: [
+                { text: prompt },
+                { inline_data: { mime_type: 'image/jpeg', data: b64 } }
+              ]
+            }],
+            generationConfig: { temperature: 0.1 }
+          })
+        });
+        const data = await resp.json();
+        if (!resp.ok || data.error) {
+          throw new Error((data.error && data.error.message) || `Lỗi Gemini API (${resp.status})`);
+        }
+        const text = (data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts)
+          ? data.candidates[0].content.parts.map(p => p.text || '').join('\n').trim()
+          : '';
+        return text;
+      };
+
       const renderCurrentPdfPage = async () => {
         if (!curPdf) return;
         const page = await curPdf.getPage(curPage);
-        const vp = page.getViewport({ scale: curScale });
+        const vp = page.getViewport({ scale: curScale, rotation: ((page.rotate || 0) + curRot) % 360 });
         const wrap = $('poc-canvas-wrap');
         wrap.innerHTML = '';
         const cvs = document.createElement('canvas');
@@ -6561,10 +6609,12 @@
         const txt = await extractPdfPageAccurate(page);
         const badge = $('poc-layer-badge');
         if (txt && txt.replace(/\s+/g, '').length >= 15) {
+          curIsScanPage = false;
           badge.textContent = '✅ Trang có chữ sẵn (chuẩn 100%)';
           badge.style.color = '#15803d';
         } else {
-          badge.textContent = '📷 Trang ảnh scan (cần OCR Tiếng Việt)';
+          curIsScanPage = true;
+          badge.textContent = '📷 Trang ảnh scan (nên dùng Quét AI Chuẩn Bảng)';
           badge.style.color = '#b45309';
         }
       };
@@ -6640,10 +6690,46 @@
       $('poc-next').onclick = async () => { if (curPdf && curPage < curPdf.numPages) { curPage++; await renderCurrentPdfPage(); } };
       $('poc-zin').onclick = async () => { if (curPdf && curScale < 2.5) { curScale += 0.25; await renderCurrentPdfPage(); } };
       $('poc-zout').onclick = async () => { if (curPdf && curScale > 0.6) { curScale -= 0.25; await renderCurrentPdfPage(); } };
+      $('poc-rotate').onclick = async () => { if (curPdf) { curRot = (curRot + 90) % 360; await renderCurrentPdfPage(); } };
 
       $('poc-scan-page').onclick = () => scanPages('page');
       $('poc-scan-all').onclick = () => scanPages('all');
       $('poc-force-ocr').onclick = () => scanPages('force_ocr');
+
+      const promptGeminiKey = () => {
+        const curKey = localStorage.getItem('qlvb_gemini_key') || '';
+        const val = window.prompt('Nhập Gemini API Key (miễn phí tại aistudio.google.com) để đọc chuẩn 100% bảng biểu & ảnh scan xoay ngược:', curKey);
+        if (val !== null) {
+          localStorage.setItem('qlvb_gemini_key', val.trim());
+          showToast(val.trim() ? '✔ Đã lưu Gemini API Key!' : 'Đã xóa Gemini API Key.');
+        }
+        return (localStorage.getItem('qlvb_gemini_key') || '').trim();
+      };
+      $('poc-ai-key').onclick = promptGeminiKey;
+
+      $('poc-ai-scan').onclick = async () => {
+        if (!curPdf) { showToast('Vui lòng chọn hoặc mở một file PDF trước!'); return; }
+        let apiKey = (localStorage.getItem('qlvb_gemini_key') || '').trim();
+        if (!apiKey) apiKey = promptGeminiKey();
+        if (!apiKey) return;
+
+        const scanAll = curPdf.numPages > 1 && window.confirm(`File PDF có ${curPdf.numPages} trang.\n- Bấm OK để quét TẤT CẢ ${curPdf.numPages} trang.\n- Bấm Hủy (Cancel) để chỉ quét Trang ${curPage}.`);
+        const pages = scanAll ? Array.from({ length: curPdf.numPages }, (_, i) => i + 1) : [curPage];
+        const parts = [];
+        try {
+          for (const pNum of pages) {
+            const page = await curPdf.getPage(pNum);
+            const txt = await aiScanPdfPage(page, pNum, curPdf.numPages, apiKey);
+            parts.push(pages.length > 1 ? `--- TRANG ${pNum} ---\n${txt}` : txt);
+          }
+          $('poc-out').value = parts.join('\n\n').trim();
+          $('poc-status').textContent = `✔ Hoàn tất Quét AI Chuẩn Bảng (${pages.length} trang)`;
+          showToast('✔ Đã trích xuất chuẩn xác chữ & bảng từ PDF bằng AI!');
+        } catch (err) {
+          $('poc-status').textContent = '✖ Lỗi Quét AI';
+          showNiceAlert('Lỗi Quét AI Gemini', `<p>${escapeHtml(err.message)}</p>`);
+        }
+      };
 
       $('poc-btn-unwrap').onclick = () => {
         const raw = $('poc-out').value;
@@ -6694,6 +6780,11 @@
           showToast('Chức năng Xuất PDF sang Word (.docx) chỉ chạy trên bản phần mềm .exe!');
           return;
         }
+        const scannedTxt = $('poc-out').value.trim();
+        if (curIsScanPage && !scannedTxt) {
+          showToast('Đây là PDF ảnh scan — hãy bấm "🤖 Quét AI Chuẩn Bảng" hoặc "📷 OCR Offline" trước để lấy chữ & bảng sang Word!');
+          return;
+        }
         const btn = $('poc-btn-docx');
         const oldHtml = btn.innerHTML;
         btn.disabled = true;
@@ -6702,6 +6793,7 @@
           const res = await window.ElectronBridge.pdfToDocx({
             pdfPath: curPdfPath,
             pdfBytes: curPdfPath ? null : curPdfBytes,
+            scannedText: curIsScanPage ? scannedTxt : '',
             defaultName: curPdfName,
             defaultDir: state.nativeRootPath || ''
           });
