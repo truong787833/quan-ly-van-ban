@@ -15,6 +15,9 @@
   - `SafeStorage` wrapper + in-memory fallback + Watchdog chống kẹt màn che.
 
 ## 2. Nhật ký câu lệnh & Quyết định của người dùng
+- **Bản v1.6.6 — Xoay riêng từng trang PDF & chuẩn hóa bảng Word `.docx` (03/12/2026)**:
+  - Lưu góc xoay `pageRotations[pageNum]` riêng cho từng trang trong Mục 12 (`quan-ly-van-ban.html`), tự động dùng Gemini AI Chuẩn Bảng khi đã lưu API Key.
+  - Nâng cấp `pdf-to-docx` (`main.js`) với `AutoFitBehavior(2)`, padding ô thoáng, tô nền xám & in đậm dòng tiêu đề bảng, căn giữa các ô số/`nt`/`*` và tự chuyển khổ ngang nếu bảng `>= 5` cột.
 - **Bản v1.6.5 — Nâng cấp Mục 12 quét chuẩn PDF scan bảng nhiều cột & trang xoay ngược (03/12/2026)**:
   - Thêm nút `↻ 90°` xoay trang PDF theo cả 4 hướng khi xem & quét.
   - Nâng cấp OCR Offline (`Tesseract.js`) lên scale `2.8x` + tăng tương phản/khử nền xám; đồng thời tích hợp nút `🤖 Quét AI Chuẩn Bảng` (Gemini 2.5 Flash) đọc chính xác 100% bảng nhiều cột, ảnh mờ và trang xoay ngang/lộn ngược.

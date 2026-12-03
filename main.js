@@ -2121,14 +2121,18 @@ ipcMain.handle('pdf-to-docx', async (_e, opts) => {
           $doc = $word.Documents.Add()
           $ps = $doc.PageSetup
           $ps.PaperSize = 7
-          $ps.TopMargin = $word.MillimetersToPoints(15)
-          $ps.BottomMargin = $word.MillimetersToPoints(15)
-          $ps.LeftMargin = $word.MillimetersToPoints(20)
-          $ps.RightMargin = $word.MillimetersToPoints(15)
+          $ps.TopMargin = $word.MillimetersToPoints(12)
+          $ps.BottomMargin = $word.MillimetersToPoints(12)
+          $ps.LeftMargin = $word.MillimetersToPoints(15)
+          $ps.RightMargin = $word.MillimetersToPoints(12)
 
-          $hasTable = $false
-          foreach ($b in $blocks) { if ($b.type -eq 'table') { $hasTable = $true; break } }
-          if ($hasTable -and $blocks.Count -gt 0) { $ps.Orientation = 1 }
+          $maxCols = 0
+          foreach ($b in $blocks) {
+            if ($b.type -eq 'table') {
+              foreach ($r in $b.rows) { if ($r.Count -gt $maxCols) { $maxCols = $r.Count } }
+            }
+          }
+          if ($maxCols -ge 5) { $ps.Orientation = 1 }
 
           foreach ($b in $blocks) {
             if ($b.type -eq 'p') {
@@ -2136,7 +2140,7 @@ ipcMain.handle('pdf-to-docx', async (_e, opts) => {
               $rng.Text = $b.text
               $rng.Font.Name = 'Times New Roman'
               $rng.Font.Size = 13
-              $rng.Font.Bold = if ($b.text -match '^(I|II|III|IV|V|A|B|C)\\.\\s' -or $b.text -eq $b.text.ToUpper()) { 1 } else { 0 }
+              $rng.Font.Bold = if ($b.text -match '^(I|II|III|IV|V|A|B|C)\.\s' -or $b.text -eq $b.text.ToUpper()) { 1 } else { 0 }
               $rng.InsertParagraphAfter()
             } elseif ($b.type -eq 'table' -and $b.rows.Count -gt 0) {
               $rCount = $b.rows.Count
@@ -2146,15 +2150,28 @@ ipcMain.handle('pdf-to-docx', async (_e, opts) => {
                 $tRng = $doc.Range($doc.Content.End - 1, $doc.Content.End - 1)
                 $tblObj = $doc.Tables.Add($tRng, $rCount, $cCount)
                 $tblObj.Borders.Enable = 1
+                $tblObj.AutoFitBehavior(2)
+                $tblObj.TopPadding = 3
+                $tblObj.BottomPadding = 3
+                $tblObj.LeftPadding = 4
+                $tblObj.RightPadding = 4
                 $tblObj.Range.Font.Name = 'Times New Roman'
-                $tblObj.Range.Font.Size = 11.5
+                $tblObj.Range.Font.Size = 11
                 for ($ri = 0; $ri -lt $rCount; $ri++) {
                   $rowArr = $b.rows[$ri]
                   for ($ci = 0; $ci -lt $cCount; $ci++) {
                     $val = if ($ci -lt $rowArr.Count) { [string]$rowArr[$ci] } else { '' }
-                    $cell = $tblObj.Cell($ri + 1, $ci + 1).Range
+                    $cellObj = $tblObj.Cell($ri + 1, $ci + 1)
+                    $cell = $cellObj.Range
                     $cell.Text = $val
-                    if ($ri -eq 0) { $cell.Font.Bold = 1; $cell.ParagraphFormat.Alignment = 1 }
+                    $cellObj.VerticalAlignment = 1
+                    if ($ri -eq 0) {
+                      $cell.Font.Bold = 1
+                      $cell.ParagraphFormat.Alignment = 1
+                      $cellObj.Shading.BackgroundPatternColor = 15921906
+                    } elseif ($val -match '^\d{1,3}$' -or $val -eq 'nt' -or $val -eq '*') {
+                      $cell.ParagraphFormat.Alignment = 1
+                    }
                   }
                 }
                 $after = $doc.Range($doc.Content.End - 1, $doc.Content.End - 1)

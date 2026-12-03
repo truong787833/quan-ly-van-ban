@@ -6461,7 +6461,7 @@
       let curPdf = null;
       let curPage = 1;
       let curScale = 1.25;
-      let curRot = 0;
+      let pageRotations = {};
       let curIsScanPage = false;
       let curPdfName = 'VanBan_PDF';
       let curPdfPath = '';
@@ -6526,8 +6526,10 @@
         return outLines.join('\n');
       };
 
-      const renderPageToCanvas = async (page, scale = 2.5, enhanceContrast = false) => {
-        const vp = page.getViewport({ scale, rotation: ((page.rotate || 0) + curRot) % 360 });
+      const getPageRot = (pNum) => pageRotations[pNum || curPage] || 0;
+
+      const renderPageToCanvas = async (page, scale = 2.5, enhanceContrast = false, pNum = curPage) => {
+        const vp = page.getViewport({ scale, rotation: ((page.rotate || 0) + getPageRot(pNum)) % 360 });
         const cvs = document.createElement('canvas');
         cvs.width = vp.width;
         cvs.height = vp.height;
@@ -6550,7 +6552,7 @@
 
       const ocrPdfPage = async (page, pageNum, totalPages) => {
         const Tesseract = await ensureTesseract();
-        const cvs = await renderPageToCanvas(page, 2.8, true);
+        const cvs = await renderPageToCanvas(page, 2.8, true, pageNum);
 
         $('poc-status').textContent = `⏳ Đang OCR Tiếng Việt trang ${pageNum}/${totalPages}...`;
         const res = await Tesseract.recognize(cvs, 'vie', {
@@ -6565,7 +6567,7 @@
 
       const aiScanPdfPage = async (page, pageNum, totalPages, apiKey) => {
         $('poc-status').textContent = `🤖 Đang đọc AI siêu chuẩn trang ${pageNum}/${totalPages}...`;
-        const cvs = await renderPageToCanvas(page, 2.0, false);
+        const cvs = await renderPageToCanvas(page, 2.0, false, pageNum);
         const b64 = cvs.toDataURL('image/jpeg', 0.92).split(',')[1];
         const prompt = 'Hãy trích xuất CHÍNH XÁC 100% toàn bộ chữ Tiếng Việt và số liệu có trong ảnh trang văn bản này (tự đọc đúng kể cả nếu ảnh bị xoay ngang hoặc lộn ngược). Nếu có bảng biểu, hãy giữ nguyên cấu trúc bảng bằng Markdown pipe | cột 1 | cột 2 | ... |. Tuyệt đối không tự bịa thêm chữ, không giải thích dài dòng, chỉ trả về đúng nội dung văn bản.';
         const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`, {
@@ -6594,7 +6596,7 @@
       const renderCurrentPdfPage = async () => {
         if (!curPdf) return;
         const page = await curPdf.getPage(curPage);
-        const vp = page.getViewport({ scale: curScale, rotation: ((page.rotate || 0) + curRot) % 360 });
+        const vp = page.getViewport({ scale: curScale, rotation: ((page.rotate || 0) + getPageRot(curPage)) % 360 });
         const wrap = $('poc-canvas-wrap');
         wrap.innerHTML = '';
         const cvs = document.createElement('canvas');
@@ -6606,6 +6608,8 @@
 
         $('poc-page-info').textContent = `Trang ${curPage} / ${curPdf.numPages}`;
         $('poc-zoom-txt').textContent = `${Math.round((curScale / 1.25) * 100)}%`;
+        const rotDeg = getPageRot(curPage);
+        $('poc-rotate').textContent = rotDeg ? `↻ ${rotDeg}°` : '↻ 90°';
         const txt = await extractPdfPageAccurate(page);
         const badge = $('poc-layer-badge');
         if (txt && txt.replace(/\s+/g, '').length >= 15) {
@@ -6623,6 +6627,7 @@
         if (!window.pdfjsLib) { showToast('Thiếu thư viện pdf.js!', 'error'); return; }
         curPdfName = (name || 'VanBan').replace(/\.pdf$/i, '');
         curPdfPath = fullPath || '';
+        pageRotations = {};
         const rawU8 = ab instanceof Uint8Array ? ab : new Uint8Array(ab);
         curPdfBytes = rawU8.slice();
         $('poc-status').textContent = '⏳ Đang mở file PDF...';
@@ -6646,19 +6651,26 @@
         const forceOcr = mode === 'force_ocr';
         const pages = mode === 'all' ? Array.from({ length: curPdf.numPages }, (_, i) => i + 1) : [curPage];
         const parts = [];
+        const savedAiKey = (localStorage.getItem('qlvb_gemini_key') || '').trim();
+        let usedAiAny = false;
         try {
           for (const pNum of pages) {
             const page = await curPdf.getPage(pNum);
             let txt = forceOcr ? '' : await extractPdfPageAccurate(page);
-            const usedOcr = forceOcr || !txt || txt.replace(/\s+/g, '').length < 15;
-            if (usedOcr) {
-              txt = await ocrPdfPage(page, pNum, curPdf.numPages);
+            const needOcr = forceOcr || !txt || txt.replace(/\s+/g, '').length < 15;
+            if (needOcr) {
+              if (!forceOcr && savedAiKey) {
+                txt = await aiScanPdfPage(page, pNum, curPdf.numPages, savedAiKey);
+                usedAiAny = true;
+              } else {
+                txt = await ocrPdfPage(page, pNum, curPdf.numPages);
+              }
             }
             if (pages.length > 1) parts.push(`--- TRANG ${pNum} ---\n${txt}`);
             else parts.push(txt);
           }
           $('poc-out').value = parts.join('\n\n').trim();
-          $('poc-status').textContent = `✔ Hoàn tất quét ${pages.length} trang (${forceOcr ? 'OCR Tiếng Việt' : 'Tự động chuẩn xác'})`;
+          $('poc-status').textContent = `✔ Hoàn tất quét ${pages.length} trang (${usedAiAny ? 'AI Chuẩn Bảng' : (forceOcr ? 'OCR Offline' : 'Tự động chuẩn xác')})`;
           showToast('✔ Đã quét chữ từ PDF xong! Anh có thể kiểm tra và Copy.');
         } catch (err) {
           $('poc-status').textContent = '✖ Lỗi quét chữ PDF';
@@ -6690,7 +6702,11 @@
       $('poc-next').onclick = async () => { if (curPdf && curPage < curPdf.numPages) { curPage++; await renderCurrentPdfPage(); } };
       $('poc-zin').onclick = async () => { if (curPdf && curScale < 2.5) { curScale += 0.25; await renderCurrentPdfPage(); } };
       $('poc-zout').onclick = async () => { if (curPdf && curScale > 0.6) { curScale -= 0.25; await renderCurrentPdfPage(); } };
-      $('poc-rotate').onclick = async () => { if (curPdf) { curRot = (curRot + 90) % 360; await renderCurrentPdfPage(); } };
+      $('poc-rotate').onclick = async () => {
+        if (!curPdf) return;
+        pageRotations[curPage] = (getPageRot(curPage) + 90) % 360;
+        await renderCurrentPdfPage();
+      };
 
       $('poc-scan-page').onclick = () => scanPages('page');
       $('poc-scan-all').onclick = () => scanPages('all');
