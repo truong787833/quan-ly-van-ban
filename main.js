@@ -2250,7 +2250,6 @@ ipcMain.handle('ai-ocr-image', async (_e, opts) => {
   if (!key) return { ok: false, error: 'Chưa nhập Gemini API Key.' };
   if (!imageBase64) return { ok: false, error: 'Thiếu dữ liệu ảnh trang PDF.' };
 
-  const models = ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-2.5-flash-lite'];
   const bodyObj = {
     contents: [{
       parts: [
@@ -2261,6 +2260,37 @@ ipcMain.handle('ai-ocr-image', async (_e, opts) => {
     generationConfig: { temperature: 0.05 }
   };
   const bodyStr = JSON.stringify(bodyObj);
+
+  const listActiveFlashModels = () => new Promise((resolve) => {
+    const req = https.request({
+      hostname: 'generativelanguage.googleapis.com',
+      path: `/v1beta/models?key=${encodeURIComponent(key)}&pageSize=100`,
+      method: 'GET',
+      timeout: 15000
+    }, (res) => {
+      let data = '';
+      res.on('data', c => { data += c; });
+      res.on('end', () => {
+        try {
+          const json = JSON.parse(data || '{}');
+          const list = Array.isArray(json.models) ? json.models : [];
+          const flashModels = list
+            .filter(m =>
+              Array.isArray(m.supportedGenerationMethods) &&
+              m.supportedGenerationMethods.includes('generateContent') &&
+              /gemini-.*flash/i.test(m.name || '') &&
+              !/(tts|audio|live|image|embedding|2\.0|2\.5|1\.5)/i.test(m.name || '')
+            )
+            .map(m => String(m.name).replace(/^models\//, ''))
+            .sort((a, b) => b.localeCompare(a));
+          resolve(flashModels);
+        } catch { resolve([]); }
+      });
+    });
+    req.on('timeout', () => { req.destroy(); resolve([]); });
+    req.on('error', () => resolve([]));
+    req.end();
+  });
 
   const postGemini = (model) => new Promise((resolve) => {
     const req = https.request({
@@ -2298,13 +2328,16 @@ ipcMain.handle('ai-ocr-image', async (_e, opts) => {
     req.end();
   });
 
+  const discovered = await listActiveFlashModels();
+  const preferred = ['gemini-3.5-flash', 'gemini-3.5-flash-lite', 'gemini-3.6-flash', 'gemini-3.8-flash', 'gemini-3-flash-preview'];
+  const models = [...new Set([...preferred, ...discovered])];
+
   let lastErr = 'Không gọi được Gemini API.';
   for (const m of models) {
     const r = await postGemini(m);
     if (r.ok) return r;
     lastErr = r.error || lastErr;
-    // Nếu sai API key (400/401/403) thì dừng luôn, báo rõ cho người dùng
-    if (r.status === 400 || r.status === 401 || r.status === 403) {
+    if (r.status === 401 || r.status === 403 || /API_KEY_INVALID|API key not valid/i.test(lastErr)) {
       return { ok: false, error: 'API Key không hợp lệ hoặc chưa bật quyền Gemini (' + lastErr + ')' };
     }
   }

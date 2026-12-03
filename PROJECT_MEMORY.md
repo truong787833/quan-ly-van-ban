@@ -15,6 +15,8 @@
   - `SafeStorage` wrapper + in-memory fallback + Watchdog chống kẹt màn che.
 
 ## 2. Nhật ký câu lệnh & Quyết định của người dùng
+- **Bản v1.7.1 — Cập nhật Gemini 3.5/3.6/3.8 Flash & tự động dò model hoạt động (03/12/2026)**:
+  - Thay thế các model Gemini 2.5 (đã ngừng hỗ trợ cho key mới từ 01/12/2026) bằng `gemini-3.5-flash`, `gemini-3.5-flash-lite`, `gemini-3.6-flash`, `gemini-3.8-flash`, `gemini-3-flash-preview` kết hợp tự động gọi `GET /v1beta/models` trong `main.js` để luôn chọn đúng model đang hoạt động cho API Key của người dùng.
 - **Bản v1.7.0 — Hoàn thiện Quét AI OCR qua `main.js` & Xuất Word `.docx` chuẩn tỷ lệ bảng (03/12/2026)**:
   - Thêm IPC `ai-ocr-image` (`main.js`, `preload.js`) dùng Node `https` trực tiếp (hết lỗi CORS/renderer) với cơ chế tự động fallback qua `gemini-2.5-flash` -> `gemini-2.0-flash` -> `gemini-2.5-flash-lite` và báo rõ nguyên nhân nếu sai Key/lỗi mạng.
   - Nâng cấp `pdf-to-docx` (`main.js`) tự tính độ rộng từng cột theo tỷ lệ nội dung thực tế (cột số ngắn hẹp gọn, cột nội dung rộng chuẩn như bản gốc), in đậm hàng tiêu đề mục con, lặp tiêu đề bảng ở đầu mỗi trang (`HeadingFormat = -1`).
