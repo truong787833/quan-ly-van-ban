@@ -15,6 +15,9 @@
   - `SafeStorage` wrapper + in-memory fallback + Watchdog chống kẹt màn che.
 
 ## 2. Nhật ký câu lệnh & Quyết định của người dùng
+- **Bản v1.7.4 — Tự động lưu/khôi phục bản quét Mục 12 & Xuất Word không cần mở lại PDF (03/12/2026)**:
+  - Thêm `savePocDraft()` lưu tự động kết quả quét PDF gần nhất vào `localStorage` (`qlvb_poc_last_draft`) và tự khôi phục khi mở lại Mục 12 (`quan-ly-van-ban.html`).
+  - Cho phép bấm `📄 Xuất PDF → Word (.docx)` trực tiếp từ bản nháp đã quét mà không cần mở lại file PDF gốc; thêm nút `📁 Mở thư mục` ngay sau khi lưu thành công và tự `rescanFolder(true)` nếu lưu trong thư mục quản lý.
 - **Bản v1.7.3 — Sửa lỗi vỡ dấu UTF-8 (``) & lệch cột tiêu đề bảng 2 tầng (03/12/2026)**:
   - Đổi ghép dữ liệu HTTP trong `ai-ocr-image` (`main.js`) sang `Buffer.concat(chunks).toString('utf8')` để không bao giờ bị cắt đôi byte UTF-8 gây lỗi `` (như chữ `đối`).
   - Nâng cấp prompt AI trong Mục 12 (`quan-ly-van-ban.html`) phẳng hóa tiêu đề bảng 2 tầng (`Thời gian (giờ)` -> `Tổng số (giờ) | Tuần 1 | Tuần 2 | Tuần 3 | Tuần 4`) thành 1 dòng tiêu đề khớp thẳng 100% số cột dữ liệu bên dưới.

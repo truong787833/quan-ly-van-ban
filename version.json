@@ -1,6 +1,6 @@
 {
-  "version": "1.7.3",
+  "version": "1.7.4",
   "releaseDate": "2026-12-03",
-  "notes": "v1.7.3: Sửa triệt để lỗi ký tự Tiếng Việt bị vỡ () khi nhận dữ liệu mạng UTF-8 theo chunk (Buffer.concat) và chuẩn hóa tiêu đề bảng có cột con (Thời gian -> Tổng số, Tuần 1..4) thẳng khớp 100% cột khi xem bảng & xuất Word .docx.",
+  "notes": "v1.7.4: Tự động lưu & khôi phục bản quét PDF gần nhất ở Mục 12 (lỡ đóng cửa sổ không bị mất dữ liệu, vẫn xuất Word .docx được ngay), thêm nút Mở thư mục file Word vừa lưu và tự quét lại danh sách.",
   "otaUrl": "https://github.com/truong787833/quan-ly-van-ban/releases/latest/download/latest_ota_package.zip"
 }

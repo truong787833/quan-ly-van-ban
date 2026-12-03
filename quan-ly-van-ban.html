@@ -6475,6 +6475,20 @@
       let curPdfName = 'VanBan_PDF';
       let curPdfPath = '';
       let curPdfBytes = null;
+      let lastExportedDocxPath = '';
+
+      const savePocDraft = () => {
+        try {
+          const txt = ($('poc-out') && $('poc-out').value) || '';
+          if (txt.trim()) {
+            localStorage.setItem('qlvb_poc_last_draft', JSON.stringify({
+              name: curPdfName || 'VanBan_PDF',
+              text: txt,
+              savedAt: new Date().toLocaleTimeString('vi-VN')
+            }));
+          }
+        } catch (e) {}
+      };
 
       const ensureTesseract = () => new Promise((resolve, reject) => {
         if (window.Tesseract) return resolve(window.Tesseract);
@@ -6684,6 +6698,7 @@
             else parts.push(txt);
           }
           $('poc-out').value = parts.join('\n\n').trim();
+          savePocDraft();
           $('poc-status').style.color = '#15803d';
           $('poc-status').textContent = `✔ Hoàn tất quét ${pages.length} trang (${usedAiAny ? 'AI Chuẩn Bảng' : (forceOcr ? 'OCR Offline' : 'Tự động chuẩn xác')})`;
           if (/^\|.*\|$/m.test($('poc-out').value) && typeof setPocRightMode === 'function') setPocRightMode('tbl');
@@ -6819,6 +6834,7 @@
             parts.push(pages.length > 1 ? `--- TRANG ${pNum} ---\n${txt}` : txt);
           }
           $('poc-out').value = parts.join('\n\n').trim();
+          savePocDraft();
           $('poc-status').style.color = '#15803d';
           $('poc-status').textContent = `✔ Hoàn tất Quét AI Chuẩn Bảng (${pages.length}/${curPdf.numPages} trang)`;
           if (/^\|.*\|$/m.test($('poc-out').value)) setPocRightMode('tbl');
@@ -6873,15 +6889,20 @@
         a.click();
       };
 
+      $('poc-out').addEventListener('input', savePocDraft);
+
       $('poc-btn-docx').onclick = async () => {
-        if (!curPdf) { showToast('Vui lòng chọn hoặc mở một file PDF trước!'); return; }
+        const scannedTxt = $('poc-out').value.trim();
+        if (!curPdf && !scannedTxt) {
+          showToast('Vui lòng chọn/mở file PDF hoặc có nội dung đã quét trước!');
+          return;
+        }
         if (!isElectron || !window.ElectronBridge.pdfToDocx) {
           showToast('Chức năng Xuất PDF sang Word (.docx) chỉ chạy trên bản phần mềm .exe!');
           return;
         }
-        const scannedTxt = $('poc-out').value.trim();
-        if (curIsScanPage && !scannedTxt) {
-          showToast('Đây là PDF ảnh scan — hãy bấm "🤖 Quét AI Chuẩn Bảng" hoặc "📷 OCR Offline" trước để lấy chữ & bảng sang Word!');
+        if (curPdf && curIsScanPage && !scannedTxt) {
+          showToast('Đây là PDF ảnh scan — hãy bấm "🤖 Quét AI tất cả trang" trước để lấy chữ & bảng sang Word!');
           return;
         }
         const btn = $('poc-btn-docx');
@@ -6889,7 +6910,7 @@
         btn.disabled = true;
         btn.innerHTML = '⏳ Đang xuất sang Word...';
         try {
-          const useScanned = curIsScanPage || /^\|.*\|$/m.test(scannedTxt);
+          const useScanned = !curPdf || curIsScanPage || /^\|.*\|$/m.test(scannedTxt);
           const res = await window.ElectronBridge.pdfToDocx({
             pdfPath: useScanned ? '' : curPdfPath,
             pdfBytes: (useScanned || curPdfPath) ? null : curPdfBytes,
@@ -6905,10 +6926,18 @@
             showToast('Lỗi xuất Word: ' + errMsg, 'error');
             return;
           }
-          const outName = (res.outPath || '').split(/[\\/]/).pop();
+          lastExportedDocxPath = res.outPath || '';
+          const outName = lastExportedDocxPath.split(/[\\/]/).pop();
           $('poc-status').style.color = '#15803d';
-          $('poc-status').textContent = `✔ Đã lưu file Word "${outName}" và đang mở!`;
-          showToast(`✔ Đã xuất chuẩn khuôn mẫu sang "${outName}" và đang mở Word!`);
+          $('poc-status').innerHTML = `✔ Đã lưu <strong>${escapeHtml(outName)}</strong> <button type="button" id="poc-open-docx-dir" class="btn-secondary" style="margin-left:6px; padding:1px 7px; font-size:11px;">📁 Mở thư mục</button>`;
+          const openDirBtn = $('poc-open-docx-dir');
+          if (openDirBtn && lastExportedDocxPath) {
+            openDirBtn.onclick = () => window.ElectronBridge.showItemInFolder(lastExportedDocxPath);
+          }
+          showToast(`✔ Đã lưu file Word "${outName}" tại: ${lastExportedDocxPath}`);
+          if (state.nativeRootPath && lastExportedDocxPath.toLowerCase().startsWith(state.nativeRootPath.toLowerCase())) {
+            rescanFolder(true);
+          }
         } catch (err) {
           $('poc-status').style.color = '#dc2626';
           $('poc-status').textContent = '✖ Lỗi xuất Word: ' + err.message;
@@ -6925,6 +6954,20 @@
         window._qlvbPendingNd30Title = curPdfName;
         openExtraTool('nd30_assistant');
       };
+
+      // Tự động khôi phục bản quét gần nhất nếu lỡ đóng hộp thoại
+      if (!preselectedDocId) {
+        try {
+          const savedDraft = JSON.parse(localStorage.getItem('qlvb_poc_last_draft') || 'null');
+          if (savedDraft && savedDraft.text && savedDraft.text.trim()) {
+            curPdfName = savedDraft.name || 'VanBan_PDF';
+            $('poc-out').value = savedDraft.text;
+            $('poc-status').style.color = '#0f766e';
+            $('poc-status').textContent = `💾 Đã khôi phục bản quét gần nhất "${curPdfName}" (${savedDraft.savedAt || ''}) — bấm Xuất Word để lưu ngay`;
+            if (/^\|.*\|$/m.test(savedDraft.text)) setPocRightMode('tbl');
+          }
+        } catch (e) {}
+      }
 
       if (preselectedDocId) {
         setTimeout(() => $('poc-doc-sel').dispatchEvent(new Event('change')), 50);
