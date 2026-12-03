@@ -21,6 +21,7 @@ contextBridge.exposeInMainWorld('ElectronBridge', {
   mergeToPdf: (opts) => ipcRenderer.invoke('merge-to-pdf', opts),
   pickExternalFiles: (opts) => ipcRenderer.invoke('pick-external-files', opts),
   pdfToDocx: (opts) => ipcRenderer.invoke('pdf-to-docx', opts),
+  aiOcrImage: (opts) => ipcRenderer.invoke('ai-ocr-image', opts),
   watchFolder: (rootPath) => ipcRenderer.invoke('watch-folder', rootPath),
   onFolderChanged: (cb) => ipcRenderer.on('folder-changed', (_e, data) => cb(data)),
   // GitHub OTA

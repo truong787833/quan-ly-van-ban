@@ -1,6 +1,6 @@
 {
-  "version": "1.6.7",
+  "version": "1.7.0",
   "releaseDate": "2026-12-03",
-  "notes": "v1.6.7: Sửa lỗi Electron chặn window.prompt khi nhập Gemini API Key bằng thanh nhập Key HTML trực tiếp; thêm tab Xem bảng kẻ ô ngay trong Mục 12 và tối ưu prompt AI giữ đủ cột bảng.",
+  "notes": "v1.7.0: Đưa AI OCR bảng chuẩn về main.js (hết lỗi mạng/CORS, tự động fallback model Gemini 2.5/2.0/Lite, hiển thị rõ trạng thái Key & lỗi chi tiết) và nâng cấp xuất bảng Word .docx chuẩn tỷ lệ độ rộng cột, lặp dòng tiêu đề trang, in đậm mục con như bản gốc.",
   "otaUrl": "https://github.com/truong787833/quan-ly-van-ban/releases/latest/download/latest_ota_package.zip"
 }

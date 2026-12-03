@@ -2150,15 +2150,40 @@ ipcMain.handle('pdf-to-docx', async (_e, opts) => {
                 $tRng = $doc.Range($doc.Content.End - 1, $doc.Content.End - 1)
                 $tblObj = $doc.Tables.Add($tRng, $rCount, $cCount)
                 $tblObj.Borders.Enable = 1
-                $tblObj.AutoFitBehavior(2)
+                $tblObj.AllowAutoFit = $false
                 $tblObj.TopPadding = 3
                 $tblObj.BottomPadding = 3
                 $tblObj.LeftPadding = 4
                 $tblObj.RightPadding = 4
                 $tblObj.Range.Font.Name = 'Times New Roman'
                 $tblObj.Range.Font.Size = 11
+
+                # Tính độ rộng thông minh theo tỷ lệ nội dung từng cột (chuẩn bảng kế hoạch nhiều cột)
+                $usableMm = if ($ps.Orientation -eq 1) { 270.0 } else { 183.0 }
+                $weights = @()
+                $sumW = 0.0
+                for ($ci = 0; $ci -lt $cCount; $ci++) {
+                  $maxLen = 3
+                  for ($ri = 0; $ri -lt $rCount; $ri++) {
+                    if ($ci -lt $b.rows[$ri].Count) {
+                      $l = ([string]$b.rows[$ri][$ci]).Trim().Length
+                      if ($l -gt $maxLen) { $maxLen = $l }
+                    }
+                  }
+                  $w = if ($maxLen -le 4) { 10.0 } elseif ($maxLen -le 10) { 15.0 } elseif ($maxLen -le 22) { 28.0 } elseif ($maxLen -le 45) { 48.0 } else { 85.0 }
+                  $weights += $w
+                  $sumW += $w
+                }
+                for ($ci = 0; $ci -lt $cCount; $ci++) {
+                  $colMm = [Math]::Max(9.0, ($weights[$ci] / $sumW) * $usableMm)
+                  $tblObj.Columns.Item($ci + 1).Width = $word.MillimetersToPoints($colMm)
+                }
+
                 for ($ri = 0; $ri -lt $rCount; $ri++) {
                   $rowArr = $b.rows[$ri]
+                  $nonEmptyCnt = 0
+                  foreach ($x in $rowArr) { if (-not [string]::IsNullOrWhiteSpace([string]$x)) { $nonEmptyCnt++ } }
+                  $isSubHeader = ($ri -gt 0 -and $nonEmptyCnt -le 2)
                   for ($ci = 0; $ci -lt $cCount; $ci++) {
                     $val = if ($ci -lt $rowArr.Count) { [string]$rowArr[$ci] } else { '' }
                     $cellObj = $tblObj.Cell($ri + 1, $ci + 1)
@@ -2169,11 +2194,15 @@ ipcMain.handle('pdf-to-docx', async (_e, opts) => {
                       $cell.Font.Bold = 1
                       $cell.ParagraphFormat.Alignment = 1
                       $cellObj.Shading.BackgroundPatternColor = 15921906
-                    } elseif ($val -match '^\d{1,3}$' -or $val -eq 'nt' -or $val -eq '*') {
+                    } elseif ($isSubHeader) {
+                      $cell.Font.Bold = 1
+                      if ($ci -eq 0) { $cell.ParagraphFormat.Alignment = 1 }
+                    } elseif ($val -match '^\d{1,3}$' -or $val -eq 'nt' -or $val -eq '*' -or $ci -eq 0) {
                       $cell.ParagraphFormat.Alignment = 1
                     }
                   }
                 }
+                try { $tblObj.Rows.Item(1).HeadingFormat = -1 } catch {}
                 $after = $doc.Range($doc.Content.End - 1, $doc.Content.End - 1)
                 $after.InsertParagraphAfter()
               }
@@ -2213,4 +2242,71 @@ ipcMain.handle('pdf-to-docx', async (_e, opts) => {
     if (tempPdf) { try { fs.unlinkSync(tempPdf); } catch {} }
     if (tempJson) { try { fs.unlinkSync(tempJson); } catch {} }
   }
+});
+
+ipcMain.handle('ai-ocr-image', async (_e, opts) => {
+  const { apiKey, imageBase64, mimeType = 'image/jpeg', prompt } = opts || {};
+  const key = String(apiKey || '').trim();
+  if (!key) return { ok: false, error: 'Chưa nhập Gemini API Key.' };
+  if (!imageBase64) return { ok: false, error: 'Thiếu dữ liệu ảnh trang PDF.' };
+
+  const models = ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-2.5-flash-lite'];
+  const bodyObj = {
+    contents: [{
+      parts: [
+        { text: prompt || 'Trích xuất chính xác 100% văn bản Tiếng Việt và bảng biểu dạng Markdown | col1 | col2 |.' },
+        { inline_data: { mime_type: mimeType, data: imageBase64 } }
+      ]
+    }],
+    generationConfig: { temperature: 0.05 }
+  };
+  const bodyStr = JSON.stringify(bodyObj);
+
+  const postGemini = (model) => new Promise((resolve) => {
+    const req = https.request({
+      hostname: 'generativelanguage.googleapis.com',
+      path: `/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`,
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Content-Length': Buffer.byteLength(bodyStr)
+      },
+      timeout: 45000
+    }, (res) => {
+      let data = '';
+      res.on('data', chunk => { data += chunk; });
+      res.on('end', () => {
+        try {
+          const json = JSON.parse(data || '{}');
+          if (res.statusCode >= 200 && res.statusCode < 300 && !json.error) {
+            const text = (json.candidates && json.candidates[0] && json.candidates[0].content && json.candidates[0].content.parts)
+              ? json.candidates[0].content.parts.map(p => p.text || '').join('\n').trim()
+              : '';
+            resolve({ ok: true, text, model });
+          } else {
+            const msg = (json.error && json.error.message) || `HTTP ${res.statusCode}`;
+            resolve({ ok: false, status: res.statusCode, error: msg });
+          }
+        } catch (err) {
+          resolve({ ok: false, status: res.statusCode, error: 'Phản hồi API không hợp lệ.' });
+        }
+      });
+    });
+    req.on('timeout', () => { req.destroy(); resolve({ ok: false, error: 'Quá thời gian chờ phản hồi từ Gemini (45s).' }); });
+    req.on('error', (err) => resolve({ ok: false, error: 'Lỗi kết nối mạng tới Gemini: ' + err.message }));
+    req.write(bodyStr);
+    req.end();
+  });
+
+  let lastErr = 'Không gọi được Gemini API.';
+  for (const m of models) {
+    const r = await postGemini(m);
+    if (r.ok) return r;
+    lastErr = r.error || lastErr;
+    // Nếu sai API key (400/401/403) thì dừng luôn, báo rõ cho người dùng
+    if (r.status === 400 || r.status === 401 || r.status === 403) {
+      return { ok: false, error: 'API Key không hợp lệ hoặc chưa bật quyền Gemini (' + lastErr + ')' };
+    }
+  }
+  return { ok: false, error: lastErr };
 });

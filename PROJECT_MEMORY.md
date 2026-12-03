@@ -15,6 +15,10 @@
   - `SafeStorage` wrapper + in-memory fallback + Watchdog chống kẹt màn che.
 
 ## 2. Nhật ký câu lệnh & Quyết định của người dùng
+- **Bản v1.7.0 — Hoàn thiện Quét AI OCR qua `main.js` & Xuất Word `.docx` chuẩn tỷ lệ bảng (03/12/2026)**:
+  - Thêm IPC `ai-ocr-image` (`main.js`, `preload.js`) dùng Node `https` trực tiếp (hết lỗi CORS/renderer) với cơ chế tự động fallback qua `gemini-2.5-flash` -> `gemini-2.0-flash` -> `gemini-2.5-flash-lite` và báo rõ nguyên nhân nếu sai Key/lỗi mạng.
+  - Nâng cấp `pdf-to-docx` (`main.js`) tự tính độ rộng từng cột theo tỷ lệ nội dung thực tế (cột số ngắn hẹp gọn, cột nội dung rộng chuẩn như bản gốc), in đậm hàng tiêu đề mục con, lặp tiêu đề bảng ở đầu mỗi trang (`HeadingFormat = -1`).
+  - Rà soát toàn bộ `quan-ly-van-ban.html`, `preload.js`, `main.js`: `0` lời gọi `window.prompt`, `0` IPC thiếu handler, hiển thị trạng thái `✅ Key AI` rõ ràng trong Mục 12.
 - **Bản v1.6.7 — Sửa nhập Gemini API Key trong Electron & thêm Xem bảng trực tiếp (03/12/2026)**:
   - Thay `window.prompt` / `window.confirm` (không chạy trong Electron) bằng thanh nhập API Key HTML trực tiếp (`#poc-key-bar`) ở Mục 12 (`quan-ly-van-ban.html`).
   - Thêm tab `📊 Xem bảng` ngay trên cột phải Mục 12 để xem bảng kẻ ô chuẩn trước khi xuất `.docx` và tối ưu prompt AI giữ đủ số cột (kể cả ô trống `| |`).
