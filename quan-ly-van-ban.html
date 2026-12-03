@@ -5855,11 +5855,27 @@
           return ND30_TYPES.find(t => s === t.name || s.startsWith(t.name + ' ')) || null;
         };
 
+        const getCellLines = (td) => {
+          if (!td) return [];
+          const clone = td.cloneNode(true);
+          clone.querySelectorAll('br').forEach(br => br.replaceWith('\n'));
+          const blocks = clone.querySelectorAll('p, div, li');
+          if (blocks.length > 0) {
+            const out = [];
+            blocks.forEach(b => {
+              const t = (b.textContent || '').replace(/\u00a0/g, ' ').trim();
+              if (t) t.split(/\n+/).forEach(x => { if (x.trim()) out.push(x.trim()); });
+            });
+            return out;
+          }
+          return (clone.textContent || '').replace(/\u00a0/g, ' ').split(/\n+/).map(x => x.trim()).filter(Boolean);
+        };
+
         const pushParagraphs = (el) => {
           const tag = (el.tagName || '').toUpperCase();
           if (tag === 'TABLE') {
             const trs = Array.from(el.querySelectorAll('tr'));
-            const tableText = trs.map(tr => Array.from(tr.querySelectorAll('th,td')).map(td => (td.textContent || '').replace(/\s+/g, ' ').trim())).filter(r => r.some(Boolean));
+            const tableText = trs.map(tr => Array.from(tr.querySelectorAll('th,td')).map(td => getCellLines(td).join(' '))).filter(r => r.some(Boolean));
             if (tableText.length === 0) return;
             const flat = tableText.flat().join(' ');
 
@@ -5868,19 +5884,20 @@
               trs.forEach(tr => {
                 const cells = Array.from(tr.querySelectorAll('th,td'));
                 if (cells[0]) {
-                  const leftLines = (cells[0].innerText || cells[0].textContent || '').split(/\n+/).map(x => x.trim()).filter(Boolean);
+                  const leftLines = getCellLines(cells[0]);
+                  const orgLines = leftLines.filter(l => !/^Số\s*:/i.test(l));
                   leftLines.forEach(l => {
-                    if (/^Số\s*:/i.test(l)) {
-                      result.docNum = l.replace(/^Số\s*:/i, '').trim();
-                    } else if (!result.parentOrg && leftLines.length >= 2) {
-                      result.parentOrg = l;
-                    } else if (!result.orgName && !/^Số\s*:/i.test(l)) {
-                      result.orgName = l;
-                    }
+                    if (/^Số\s*:/i.test(l)) result.docNum = l.replace(/^Số\s*:/i, '').trim();
                   });
+                  if (orgLines.length >= 2) {
+                    if (!result.parentOrg) result.parentOrg = orgLines[0];
+                    if (!result.orgName) result.orgName = orgLines.slice(1).join(' ');
+                  } else if (orgLines.length === 1 && !result.orgName) {
+                    result.orgName = orgLines[0];
+                  }
                 }
                 if (cells[1]) {
-                  const rightLines = (cells[1].innerText || cells[1].textContent || '').split(/\n+/).map(x => x.trim()).filter(Boolean);
+                  const rightLines = getCellLines(cells[1]);
                   rightLines.forEach(l => {
                     if (/ngày\s+.*tháng\s+.*năm/i.test(l)) result.placeDate = l;
                   });
@@ -5894,7 +5911,7 @@
               trs.forEach(tr => {
                 const cells = Array.from(tr.querySelectorAll('th,td'));
                 cells.forEach(td => {
-                  const lines = (td.innerText || td.textContent || '').split(/\n+/).map(x => x.trim()).filter(Boolean);
+                  const lines = getCellLines(td);
                   if (lines.some(l => /^Nơi nhận\s*:/i.test(l))) {
                     const recs = lines.filter(l => !/^Nơi nhận\s*:/i.test(l)).map(l => l.replace(/^[-•*]\s*/, '').replace(/;$/, '').trim()).filter(Boolean);
                     if (recs.length) result.receivers = recs.join('; ');
@@ -5957,7 +5974,7 @@
             if (!result.placeDate) result.placeDate = line;
             continue;
           }
-          if (i < 8 && line === line.toUpperCase() && !result.orgName && !detectKindFromText(line) && !/^\|/.test(line) && line.length < 70) {
+          if (i < 6 && !result.orgName && !result.docNum && line === line.toUpperCase() && !detectKindFromText(line) && !/^([IVX]+\.|CHƯƠNG|ĐIỀU|MỤC)\s/i.test(line) && !/^\|/.test(line) && line.length < 70) {
             if (!result.parentOrg) result.parentOrg = line;
             else result.orgName = line;
             continue;

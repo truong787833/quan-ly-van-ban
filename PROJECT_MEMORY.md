@@ -15,6 +15,8 @@
   - `SafeStorage` wrapper + in-memory fallback + Watchdog chống kẹt màn che.
 
 ## 2. Nhật ký câu lệnh & Quyết định của người dùng
+- **Bản v1.6.2 — Sửa tách dòng trong ô bảng Word & chống hút nhầm mục `I.` (03/12/2026)**:
+  - Thêm `getCellLines(td)` trong `parseImportedDocHtmlOrText` (`quan-ly-van-ban.html`) để tách chính xác từng `<p>`/`<br>` trong ô bảng Word, hết hẳn lỗi dính chữ `TỈNH QUẢNG TRỊĐỒN BIÊN PHÒNG` và `KT. ĐỒN TRƯỞNGPHÓ ĐỒN TRƯỞNG`, đồng thời không nhận nhầm dòng `I. ĐẶC ĐIỂM TÌNH HÌNH` làm cơ quan chủ quản.
 - **Bản v1.6.1 — Khắc phục lỗi nạp .docx, bảng biểu, chữ ký & chấm điểm Công cụ #11 (03/12/2026)**:
   - Chuyển bộ đọc `.docx` trong Công cụ #11 sang `mammoth.convertToHtml` + `parseImportedDocHtmlOrText(...)`: tự động bóc tách riêng Quốc hiệu/Cơ quan/Số/Ngày tháng, tự nhận diện đúng Loại văn bản & Trích yếu, tách riêng Nơi nhận/Chức vụ ký/Họ tên ký (hết hẳn lỗi lặp đầu/cuối và dính chữ).
   - Giữ nguyên và render bảng biểu `<table>` có đường kẻ chuẩn trong bản xem trước A4; thêm ô `Họ tên người ký`, hỗ trợ chức vụ ký nhiều dòng (`|`) và truyền đồng bộ sang `create-nd30-template` (`main.js`).
