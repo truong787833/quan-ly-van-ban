@@ -15,6 +15,9 @@
   - `SafeStorage` wrapper + in-memory fallback + Watchdog chống kẹt màn che.
 
 ## 2. Nhật ký câu lệnh & Quyết định của người dùng
+- **Bản v1.7.3 — Sửa lỗi vỡ dấu UTF-8 (``) & lệch cột tiêu đề bảng 2 tầng (03/12/2026)**:
+  - Đổi ghép dữ liệu HTTP trong `ai-ocr-image` (`main.js`) sang `Buffer.concat(chunks).toString('utf8')` để không bao giờ bị cắt đôi byte UTF-8 gây lỗi `` (như chữ `đối`).
+  - Nâng cấp prompt AI trong Mục 12 (`quan-ly-van-ban.html`) phẳng hóa tiêu đề bảng 2 tầng (`Thời gian (giờ)` -> `Tổng số (giờ) | Tuần 1 | Tuần 2 | Tuần 3 | Tuần 4`) thành 1 dòng tiêu đề khớp thẳng 100% số cột dữ liệu bên dưới.
 - **Bản v1.7.2 — Quét AI gộp toàn bộ trang PDF & sửa lỗi lưu xuất file Word `.docx` (03/12/2026)**:
   - Nâng cấp nút `🤖 Quét AI tất cả trang` (`quan-ly-van-ban.html`) quét trọn từ Trang 1 đến Trang cuối (giữ góc xoay riêng từng trang) và ghép liền nhau bằng dấu `--- TRANG X ---`.
   - Sửa `pdf-to-docx` (`main.js`): lọc bỏ khung ```` ```markdown ````, ngắt trang Word chuẩn giữa các trang (`InsertBreak(7)`), bọc mảng `@($payload.blocks)` an toàn, bỏ gửi buffer PDF thừa qua IPC, và hiển thị trực tiếp thông báo/lỗi ngay trên thanh trạng thái `#poc-status`. Đã test tạo file `.docx` 3 trang 10 cột thành công (`15,604 bytes`).

@@ -2285,9 +2285,10 @@ ipcMain.handle('ai-ocr-image', async (_e, opts) => {
       method: 'GET',
       timeout: 15000
     }, (res) => {
-      let data = '';
-      res.on('data', c => { data += c; });
+      const chunks = [];
+      res.on('data', c => { chunks.push(Buffer.isBuffer(c) ? c : Buffer.from(c)); });
       res.on('end', () => {
+        const data = Buffer.concat(chunks).toString('utf8');
         try {
           const json = JSON.parse(data || '{}');
           const list = Array.isArray(json.models) ? json.models : [];
@@ -2320,9 +2321,10 @@ ipcMain.handle('ai-ocr-image', async (_e, opts) => {
       },
       timeout: 45000
     }, (res) => {
-      let data = '';
-      res.on('data', chunk => { data += chunk; });
+      const chunks = [];
+      res.on('data', chunk => { chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)); });
       res.on('end', () => {
+        const data = Buffer.concat(chunks).toString('utf8');
         try {
           const json = JSON.parse(data || '{}');
           if (res.statusCode >= 200 && res.statusCode < 300 && !json.error) {

@@ -1,6 +1,6 @@
 {
-  "version": "1.7.2",
+  "version": "1.7.3",
   "releaseDate": "2026-12-03",
-  "notes": "v1.7.2: Nút Quét AI tất cả trang tự động quét và ghép toàn bộ các trang PDF (1, 2, 3...) vào 1 file Word .docx có ngắt trang & bảng chuẩn; sửa lỗi không tải/lưu được .docx từ kết quả AI (bỏ gửi buffer PDF thừa, bọc mảng PowerShell an toàn, lọc bỏ khung ```markdown).",
+  "notes": "v1.7.3: Sửa triệt để lỗi ký tự Tiếng Việt bị vỡ () khi nhận dữ liệu mạng UTF-8 theo chunk (Buffer.concat) và chuẩn hóa tiêu đề bảng có cột con (Thời gian -> Tổng số, Tuần 1..4) thẳng khớp 100% cột khi xem bảng & xuất Word .docx.",
   "otaUrl": "https://github.com/truong787833/quan-ly-van-ban/releases/latest/download/latest_ota_package.zip"
 }
