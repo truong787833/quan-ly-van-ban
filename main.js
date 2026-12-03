@@ -2034,3 +2034,76 @@ ipcMain.handle('merge-to-pdf', async (_e, opts) => {
     tempPdfs.forEach(p => { try { fs.unlinkSync(p); } catch {} });
   }
 });
+
+ipcMain.handle('pick-external-files', async (_e, opts) => {
+  try {
+    const res = await dialog.showOpenDialog(mainWindow, {
+      title: (opts && opts.title) || 'Chọn file từ máy tính',
+      properties: ['openFile', 'multiSelections'],
+      filters: (opts && opts.filters) || [
+        { name: 'Ảnh, PDF, Word', extensions: ['jpg', 'jpeg', 'png', 'pdf', 'doc', 'docx'] },
+        { name: 'Ảnh (JPG, PNG)', extensions: ['jpg', 'jpeg', 'png'] },
+        { name: 'Văn bản (PDF, Word)', extensions: ['pdf', 'doc', 'docx'] },
+        { name: 'Tất cả file', extensions: ['*'] }
+      ]
+    });
+    if (res.canceled || !res.filePaths || res.filePaths.length === 0) return { canceled: true, files: [] };
+    return {
+      canceled: false,
+      files: res.filePaths.map(fp => ({
+        fullPath: fp,
+        name: path.basename(fp),
+        ext: path.extname(fp).replace(/^\./, '').toLowerCase()
+      }))
+    };
+  } catch (err) {
+    return { canceled: false, files: [], error: err.message };
+  }
+});
+
+ipcMain.handle('pdf-to-docx', async (_e, opts) => {
+  let tempPdf = '';
+  try {
+    const { pdfPath, pdfBytes, defaultName, defaultDir } = opts || {};
+    let srcPdf = pdfPath;
+    if ((!srcPdf || !fs.existsSync(srcPdf)) && pdfBytes) {
+      tempPdf = path.join(os.tmpdir(), `qlvb_pdf2doc_${Date.now()}.pdf`);
+      fs.writeFileSync(tempPdf, Buffer.from(pdfBytes));
+      srcPdf = tempPdf;
+    }
+    if (!srcPdf || !fs.existsSync(srcPdf)) {
+      return { ok: false, error: 'Không tìm thấy file PDF nguồn để chuyển đổi.' };
+    }
+
+    const baseName = (defaultName || path.basename(srcPdf, path.extname(srcPdf)) || 'VanBan').replace(/[\\/:*?"<>|]+/g, ' ').trim();
+    const saveRes = await dialog.showSaveDialog(mainWindow, {
+      title: 'Lưu file Word (.docx) chuyển từ PDF',
+      defaultPath: path.join(defaultDir || path.dirname(srcPdf) || app.getPath('documents'), `${baseName}.docx`),
+      filters: [{ name: 'Word Document (*.docx)', extensions: ['docx'] }]
+    });
+    if (saveRes.canceled || !saveRes.filePath) return { canceled: true };
+    const outPath = saveRes.filePath;
+
+    const ps = `
+      $ErrorActionPreference = 'Stop'
+      $word = $null; $doc = $null
+      try {
+        $word = New-Object -ComObject Word.Application
+        $word.Visible = $false
+        $word.DisplayAlerts = 0
+        $doc = $word.Documents.Open($env:QLVB_SRC_PDF, $false, $true)
+        $doc.SaveAs2($env:QLVB_OUT_DOCX, 16)
+      } finally {
+        if ($doc) { try { $doc.Close($false) } catch {} }
+        if ($word) { try { $word.Quit() } catch {} }
+      }
+    `;
+    await runWordPs(ps, { QLVB_SRC_PDF: srcPdf, QLVB_OUT_DOCX: outPath });
+    await shell.openPath(outPath);
+    return { ok: true, outPath };
+  } catch (err) {
+    return { ok: false, error: 'Lỗi chuyển PDF sang Word (.docx): ' + err.message };
+  } finally {
+    if (tempPdf) { try { fs.unlinkSync(tempPdf); } catch {} }
+  }
+});

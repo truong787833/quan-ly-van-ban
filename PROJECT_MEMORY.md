@@ -15,6 +15,10 @@
   - `SafeStorage` wrapper + in-memory fallback + Watchdog chống kẹt màn che.
 
 ## 2. Nhật ký câu lệnh & Quyết định của người dùng
+- **Bản v1.6.4 — Chọn file ngoài thư mục để gộp PDF (Mục 10) & Xuất PDF sang Word `.docx` chuẩn khuôn mẫu (Mục 12) (03/12/2026)**:
+  - Thêm IPC `pick-external-files` và `pdf-to-docx` (`main.js`, `preload.js`).
+  - Nâng cấp Mục 10 (`merge_pdf`): thêm nút `📂 + Chọn từ máy tính...` cho phép chọn từng file Ảnh/PDF/Word ở bất kỳ đâu trên máy (không bắt buộc nằm trong thư mục quản lý) và bỏ chặn khi thư mục quản lý chưa có file.
+  - Nâng cấp Mục 12 (`pdf_ocr_copy`): thêm nút `📄 Xuất PDF → Word (.docx)` dùng Microsoft Word Reflow giữ nguyên khuôn mẫu, phông chữ, bảng biểu, hình thức của PDF gốc (hỗ trợ cả file PDF mở từ máy).
 - **Bản v1.6.3 — Thêm Mục 12: Xem, Quét chữ & Copy chuẩn từ PDF (03/12/2026)**:
   - Thêm Công cụ #12 (`pdf_ocr_copy`) trong `quan-ly-van-ban.html`: xem từng trang PDF (phóng to/thu nhỏ, lật trang, nhận diện trang có chữ sẵn hay ảnh scan), trích xuất chữ chuẩn theo tọa độ `Y/X` (giữ đúng dấu tiếng Việt, dòng, đoạn, cột bảng), hỗ trợ OCR Tiếng Việt (`tesseract.js` `vie`) cho PDF scan/lỗi font, nối dòng liền câu, copy nhanh, lưu `.txt` và nút chuyển thẳng sang Mục 11 để dựng thành file Word chuẩn NĐ 30.
 - **Bản v1.6.2 — Sửa tách dòng trong ô bảng Word & chống hút nhầm mục `I.` (03/12/2026)**:

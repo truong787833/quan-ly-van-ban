@@ -19,6 +19,8 @@ contextBridge.exposeInMainWorld('ElectronBridge', {
   batchReplaceWord: (opts) => ipcRenderer.invoke('batch-replace-word', opts),
   onWordReplaceProgress: (cb) => ipcRenderer.on('word-replace-progress', (_e, data) => cb(data)),
   mergeToPdf: (opts) => ipcRenderer.invoke('merge-to-pdf', opts),
+  pickExternalFiles: (opts) => ipcRenderer.invoke('pick-external-files', opts),
+  pdfToDocx: (opts) => ipcRenderer.invoke('pdf-to-docx', opts),
   watchFolder: (rootPath) => ipcRenderer.invoke('watch-folder', rootPath),
   onFolderChanged: (cb) => ipcRenderer.on('folder-changed', (_e, data) => cb(data)),
   // GitHub OTA

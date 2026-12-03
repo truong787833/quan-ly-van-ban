@@ -1,6 +1,6 @@
 {
-  "version": "1.6.3",
+  "version": "1.6.4",
   "releaseDate": "2026-12-03",
-  "notes": "v1.6.3: Thêm Mục 12 - Xem, Quét chữ (PDF chữ gốc chuẩn 100% + OCR Tiếng Việt cho PDF scan) & Copy chuẩn nội dung hoặc chuyển sang Mục 11 NĐ 30.",
+  "notes": "v1.6.4: Cho phép chọn từng file Ảnh/PDF/Word bất kỳ trên máy tính để gộp PDF (Mục 10) và thêm nút Xuất PDF sang Word (.docx) giữ chuẩn khuôn mẫu, chữ, bảng biểu (Mục 12).",
   "otaUrl": "https://github.com/truong787833/quan-ly-van-ban/releases/latest/download/latest_ota_package.zip"
 }

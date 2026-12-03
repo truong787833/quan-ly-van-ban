@@ -5557,31 +5557,26 @@
         openModal('extra-tool-modal');
         return;
       }
-      if (!state.nativeRootPath) { renderNeedFolderInModal(bodyEl); return; }
-      const mergeable = state.docs.filter(d => ['pdf', 'doc', 'docx', 'png', 'jpg', 'jpeg'].includes((d.ext || '').toLowerCase()) && !d.missingOriginal);
-      if (mergeable.length === 0) {
-        bodyEl.innerHTML = '<p>Chưa có file Word, PDF hoặc Ảnh nào để gộp.</p>';
-        openModal('extra-tool-modal');
-        return;
-      }
+      const mergeable = state.docs
+        .filter(d => ['pdf', 'doc', 'docx', 'png', 'jpg', 'jpeg'].includes((d.ext || '').toLowerCase()) && !d.missingOriginal)
+        .map(d => ({ ...d }));
       const isImgExt = ext => ['png', 'jpg', 'jpeg'].includes((ext || '').toLowerCase());
-      const imgCount = mergeable.filter(d => isImgExt(d.ext)).length;
-      const docCount = mergeable.length - imgCount;
       let mpFilter = 'all';
       let mpQuery = '';
       let selectedIds = [];
 
       bodyEl.innerHTML = `
         <div style="font-size:12.5px; color:var(--text-muted); margin-bottom:8px;">
-          Lọc theo <strong>Ảnh</strong> hoặc <strong>Văn bản</strong> (hoặc gộp chung cả hai). Word tự xuất chuẩn PDF, Ảnh tự căn vừa khổ A4 theo đúng thứ tự bên phải.
+          Chọn từ thư mục quản lý hoặc bấm <strong>+ Chọn từ máy tính...</strong> để lấy ảnh/PDF/Word ở bất kỳ đâu (Ảnh tự căn vừa khổ A4 theo đúng thứ tự bên phải).
         </div>
         <div style="display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin-bottom:10px;">
           <div style="display:flex; gap:4px; flex-wrap:wrap;">
             <button type="button" class="btn-secondary mp-tab" data-filter="all" style="padding:5px 10px; font-size:12px; font-weight:700;">Tất cả (${mergeable.length})</button>
-            <button type="button" class="btn-secondary mp-tab" data-filter="img" style="padding:5px 10px; font-size:12px;">🖼 Chỉ Ảnh (${imgCount})</button>
-            <button type="button" class="btn-secondary mp-tab" data-filter="doc" style="padding:5px 10px; font-size:12px;">📄 Chỉ Văn bản (${docCount})</button>
+            <button type="button" class="btn-secondary mp-tab" data-filter="img" style="padding:5px 10px; font-size:12px;">🖼 Chỉ Ảnh (${mergeable.filter(d => isImgExt(d.ext)).length})</button>
+            <button type="button" class="btn-secondary mp-tab" data-filter="doc" style="padding:5px 10px; font-size:12px;">📄 Chỉ Văn bản (${mergeable.filter(d => !isImgExt(d.ext)).length})</button>
           </div>
-          <input type="text" id="mp-search" placeholder="🔍 Tìm tên file hoặc danh mục..." style="flex:1; min-width:190px; padding:6px 10px; border:1px solid var(--border-color); border-radius:8px; font-size:13px;">
+          <input type="text" id="mp-search" placeholder="🔍 Tìm tên file hoặc danh mục..." style="flex:1; min-width:170px; padding:6px 10px; border:1px solid var(--border-color); border-radius:8px; font-size:13px;">
+          <button type="button" id="mp-pick-external" class="btn-primary" style="padding:6px 10px; font-size:12px; background:#0f766e; border-color:#0f766e;">📂 + Chọn từ máy tính...</button>
         </div>
         <div style="display:grid; grid-template-columns:1.15fr 1fr; gap:10px; align-items:stretch;">
           <div style="border:1px solid var(--border-color); border-radius:8px; display:flex; flex-direction:column; overflow:hidden; background:#fff;">
@@ -5690,6 +5685,37 @@
         btn.onclick = () => { mpFilter = btn.dataset.filter; renderMpUI(); };
       });
       $('mp-search').oninput = e => { mpQuery = e.target.value; renderMpUI(); };
+      $('mp-pick-external').onclick = async () => {
+        const res = await window.ElectronBridge.pickExternalFiles({ title: 'Chọn từng file Ảnh / PDF / Word từ máy tính để gộp' });
+        if (!res || res.canceled || !res.files || res.files.length === 0) return;
+        let addedCount = 0;
+        res.files.forEach(f => {
+          let existing = mergeable.find(m => m.fullPath === f.fullPath);
+          if (!existing) {
+            existing = {
+              id: 'ext_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
+              name: f.name,
+              ext: f.ext,
+              category: 'Ngoài thư mục',
+              fullPath: f.fullPath
+            };
+            mergeable.unshift(existing);
+          }
+          if (!selectedIds.includes(existing.id)) {
+            selectedIds.push(existing.id);
+            addedCount++;
+          }
+        });
+        const imgTotal = mergeable.filter(d => isImgExt(d.ext)).length;
+        const allBtn = document.querySelector('.mp-tab[data-filter="all"]');
+        const imgBtn = document.querySelector('.mp-tab[data-filter="img"]');
+        const docBtn = document.querySelector('.mp-tab[data-filter="doc"]');
+        if (allBtn) allBtn.textContent = `Tất cả (${mergeable.length})`;
+        if (imgBtn) imgBtn.textContent = `🖼 Chỉ Ảnh (${imgTotal})`;
+        if (docBtn) docBtn.textContent = `📄 Chỉ Văn bản (${mergeable.length - imgTotal})`;
+        renderMpUI();
+        if (addedCount > 0) showToast(`✔ Đã thêm ${addedCount} file từ máy tính vào danh sách gộp!`);
+      };
       $('mp-add-filtered').onclick = () => {
         const filtered = getFiltered();
         const set = new Set(selectedIds);
@@ -5732,14 +5758,14 @@
         btn.innerHTML = '⏳ Đang chuyển đổi &amp; gộp PDF...';
         try {
           const items = selectedIds.map(id => {
-            const d = state.docs.find(x => x.id === id);
+            const d = mergeable.find(x => x.id === id) || state.docs.find(x => x.id === id);
             return {
               id: d.id,
               ext: d.ext,
               fullPath: d.fullPath || [d.rootFolder || state.nativeRootPath, ...getDocPathParts(d), d.name].join('\\')
             };
           });
-          const res = await window.ElectronBridge.mergeToPdf({ items, defaultDir: state.nativeRootPath });
+          const res = await window.ElectronBridge.mergeToPdf({ items, defaultDir: state.nativeRootPath || '' });
           if (res.canceled) return;
           if (!res.ok) {
             showNiceAlert('Lỗi gộp PDF', `<p>${escapeHtml(res.error)}</p>`);
@@ -6418,9 +6444,12 @@
               </div>
             </div>
             <textarea id="poc-out" style="flex:1; height:435px; padding:12px; border:none; outline:none; resize:none; font-family:'Times New Roman', Times, serif; font-size:14px; line-height:1.55;" placeholder="Nội dung chữ quét từ PDF sẽ hiện chính xác ở đây để anh kiểm tra và copy..."></textarea>
-            <div style="padding:8px 10px; background:#f8fafc; border-top:1px solid var(--border-color); display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
-              <span style="font-size:11.5px; color:var(--text-muted);">Hỗ trợ cả PDF chữ sẵn (100% chuẩn dấu) &amp; PDF scan/ảnh (OCR Tiếng Việt).</span>
-              <button type="button" class="btn-secondary" id="poc-btn-nd30" style="padding:5px 10px; font-size:12px; font-weight:700; color:#1d4ed8; border-color:#93c5fd;">📝 Đưa sang Trợ lý NĐ 30 (Mục 11)</button>
+            <div style="padding:8px 10px; background:#f8fafc; border-top:1px solid var(--border-color); display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap;">
+              <span style="font-size:11.5px; color:var(--text-muted);">Hỗ trợ cả PDF chữ sẵn &amp; PDF scan (OCR Tiếng Việt).</span>
+              <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                <button type="button" class="btn-primary" id="poc-btn-docx" style="padding:5px 10px; font-size:12px; background:#1d4ed8;">📄 Xuất PDF → Word (.docx)</button>
+                <button type="button" class="btn-secondary" id="poc-btn-nd30" style="padding:5px 10px; font-size:12px; font-weight:700; color:#1d4ed8; border-color:#93c5fd;">📝 Đưa sang NĐ 30 (Mục 11)</button>
+              </div>
             </div>
           </div>
         </div>
@@ -6430,6 +6459,8 @@
       let curPage = 1;
       let curScale = 1.25;
       let curPdfName = 'VanBan_PDF';
+      let curPdfPath = '';
+      let curPdfBytes = null;
 
       const ensureTesseract = () => new Promise((resolve, reject) => {
         if (window.Tesseract) return resolve(window.Tesseract);
@@ -6538,11 +6569,14 @@
         }
       };
 
-      const loadPdfArrayBuffer = async (ab, name) => {
+      const loadPdfArrayBuffer = async (ab, name, fullPath = '') => {
         if (!window.pdfjsLib) { showToast('Thiếu thư viện pdf.js!', 'error'); return; }
         curPdfName = (name || 'VanBan').replace(/\.pdf$/i, '');
+        curPdfPath = fullPath || '';
+        const rawU8 = ab instanceof Uint8Array ? ab : new Uint8Array(ab);
+        curPdfBytes = rawU8.slice();
         $('poc-status').textContent = '⏳ Đang mở file PDF...';
-        curPdf = await window.pdfjsLib.getDocument({ data: ab }).promise;
+        curPdf = await window.pdfjsLib.getDocument({ data: rawU8.slice() }).promise;
         curPage = 1;
         await renderCurrentPdfPage();
         // Tự động quét trang 1 ngay khi mở file
@@ -6591,14 +6625,14 @@
         const fullP = d.fullPath || [d.rootFolder || state.nativeRootPath, ...getDocPathParts(d), d.name].join('\\');
         const u8 = await window.ElectronBridge.readFileBuffer(fullP);
         if (!u8) { showToast('Không đọc được file PDF trên máy!', 'error'); return; }
-        await loadPdfArrayBuffer(u8.buffer ? u8 : new Uint8Array(u8), d.name);
+        await loadPdfArrayBuffer(u8.buffer ? u8 : new Uint8Array(u8), d.name, fullP);
       };
 
       $('poc-file-in').onchange = async (e) => {
         const f = e.target.files && e.target.files[0];
         if (!f) return;
         const ab = await f.arrayBuffer();
-        await loadPdfArrayBuffer(ab, f.name);
+        await loadPdfArrayBuffer(ab, f.name, '');
         e.target.value = '';
       };
 
@@ -6652,6 +6686,35 @@
         a.href = URL.createObjectURL(blob);
         a.download = `${sanitizeFolderName(curPdfName)}.txt`;
         a.click();
+      };
+
+      $('poc-btn-docx').onclick = async () => {
+        if (!curPdf) { showToast('Vui lòng chọn hoặc mở một file PDF trước!'); return; }
+        if (!isElectron || !window.ElectronBridge.pdfToDocx) {
+          showToast('Chức năng Xuất PDF sang Word (.docx) chỉ chạy trên bản phần mềm .exe!');
+          return;
+        }
+        const btn = $('poc-btn-docx');
+        const oldHtml = btn.innerHTML;
+        btn.disabled = true;
+        btn.innerHTML = '⏳ Đang xuất sang Word...';
+        try {
+          const res = await window.ElectronBridge.pdfToDocx({
+            pdfPath: curPdfPath,
+            pdfBytes: curPdfPath ? null : curPdfBytes,
+            defaultName: curPdfName,
+            defaultDir: state.nativeRootPath || ''
+          });
+          if (res && res.canceled) return;
+          if (!res || !res.ok) {
+            showNiceAlert('Lỗi chuyển PDF sang Word', `<p>${escapeHtml((res && res.error) || 'Không thể chuyển đổi.')}</p>`);
+            return;
+          }
+          const outName = (res.outPath || '').split(/[\\/]/).pop();
+          showToast(`✔ Đã xuất chuẩn khuôn mẫu sang "${outName}" và đang mở Word!`);
+        } finally {
+          if (btn) { btn.disabled = false; btn.innerHTML = oldHtml; }
+        }
       };
 
       $('poc-btn-nd30').onclick = () => {
