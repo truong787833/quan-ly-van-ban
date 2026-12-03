@@ -1,6 +1,6 @@
 {
-  "version": "1.6.6",
+  "version": "1.6.7",
   "releaseDate": "2026-12-03",
-  "notes": "v1.6.6: Lưu góc xoay 90° riêng cho từng trang PDF trước khi quét; tự động dùng AI Chuẩn Bảng khi đã có key; căn chuẩn bảng AutoFit, nền tiêu đề, căn giữa số liệu khi xuất sang Word .docx.",
+  "notes": "v1.6.7: Sửa lỗi Electron chặn window.prompt khi nhập Gemini API Key bằng thanh nhập Key HTML trực tiếp; thêm tab Xem bảng kẻ ô ngay trong Mục 12 và tối ưu prompt AI giữ đủ cột bảng.",
   "otaUrl": "https://github.com/truong787833/quan-ly-van-ban/releases/latest/download/latest_ota_package.zip"
 }

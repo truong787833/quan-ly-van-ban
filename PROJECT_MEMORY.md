@@ -15,6 +15,9 @@
   - `SafeStorage` wrapper + in-memory fallback + Watchdog chống kẹt màn che.
 
 ## 2. Nhật ký câu lệnh & Quyết định của người dùng
+- **Bản v1.6.7 — Sửa nhập Gemini API Key trong Electron & thêm Xem bảng trực tiếp (03/12/2026)**:
+  - Thay `window.prompt` / `window.confirm` (không chạy trong Electron) bằng thanh nhập API Key HTML trực tiếp (`#poc-key-bar`) ở Mục 12 (`quan-ly-van-ban.html`).
+  - Thêm tab `📊 Xem bảng` ngay trên cột phải Mục 12 để xem bảng kẻ ô chuẩn trước khi xuất `.docx` và tối ưu prompt AI giữ đủ số cột (kể cả ô trống `| |`).
 - **Bản v1.6.6 — Xoay riêng từng trang PDF & chuẩn hóa bảng Word `.docx` (03/12/2026)**:
   - Lưu góc xoay `pageRotations[pageNum]` riêng cho từng trang trong Mục 12 (`quan-ly-van-ban.html`), tự động dùng Gemini AI Chuẩn Bảng khi đã lưu API Key.
   - Nâng cấp `pdf-to-docx` (`main.js`) với `AutoFitBehavior(2)`, padding ô thoáng, tô nền xám & in đậm dòng tiêu đề bảng, căn giữa các ô số/`nt`/`*` và tự chuyển khổ ngang nếu bảng `>= 5` cột.
