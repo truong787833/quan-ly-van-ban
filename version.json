@@ -1,6 +1,6 @@
 {
-  "version": "1.6.0",
+  "version": "1.6.1",
   "releaseDate": "2026-12-03",
-  "notes": "v1.6.0: Tích hợp Công cụ #11 - Trợ lý Soạn thảo & Chuẩn hóa Văn bản NĐ 30 (13 mẫu, xem trước A4 trực tiếp, chấm điểm thể thức, nạp .docx/.txt, lưu thẳng thành Word hoặc in/xuất PDF).",
+  "notes": "v1.6.1: Khắc phục triệt để các lỗi Công cụ #11 (bóc tách thông minh file .docx không bị trùng Quốc hiệu/Nơi nhận, giữ nguyên bảng biểu trên bản xem trước A4 & Word, tự nhận diện 13 loại văn bản, thêm Họ tên người ký và chấm điểm NĐ 30 chính xác).",
   "otaUrl": "https://github.com/truong787833/quan-ly-van-ban/releases/latest/download/latest_ota_package.zip"
 }

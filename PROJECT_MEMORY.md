@@ -15,6 +15,10 @@
   - `SafeStorage` wrapper + in-memory fallback + Watchdog chống kẹt màn che.
 
 ## 2. Nhật ký câu lệnh & Quyết định của người dùng
+- **Bản v1.6.1 — Khắc phục lỗi nạp .docx, bảng biểu, chữ ký & chấm điểm Công cụ #11 (03/12/2026)**:
+  - Chuyển bộ đọc `.docx` trong Công cụ #11 sang `mammoth.convertToHtml` + `parseImportedDocHtmlOrText(...)`: tự động bóc tách riêng Quốc hiệu/Cơ quan/Số/Ngày tháng, tự nhận diện đúng Loại văn bản & Trích yếu, tách riêng Nơi nhận/Chức vụ ký/Họ tên ký (hết hẳn lỗi lặp đầu/cuối và dính chữ).
+  - Giữ nguyên và render bảng biểu `<table>` có đường kẻ chuẩn trong bản xem trước A4; thêm ô `Họ tên người ký`, hỗ trợ chức vụ ký nhiều dòng (`|`) và truyền đồng bộ sang `create-nd30-template` (`main.js`).
+  - Sửa `evaluateNd30()` bắt đúng lỗi thiếu số trước `/`, nội dung bị lặp Quốc hiệu, thiếu tên người ký (không chấm ảo `100/100`).
 - **Bản v1.6.0 — Tích hợp độc lập Trợ lý Soạn thảo & Chuẩn hóa 13 mẫu NĐ 30 (03/12/2026)**:
   - Thêm Công cụ #11 (`nd30_assistant`) vào `quan-ly-van-ban.html` chạy hoàn toàn offline trong app (không cần server ngoài): hỗ trợ đủ 13 loại văn bản chuẩn NĐ 30/2020/NĐ-CP, xem trước A4 trực tiếp, chấm điểm 4 tiêu chí thể thức/nội dung/ký duyệt, nút tự động chuẩn hóa lỗi Markdown/thiếu mục, nạp `.docx`/`.txt`, in/xuất PDF và lưu thẳng thành file `.docx` vào danh mục đang chọn.
 - **Bản v1.5.3 — Sửa lỗi cập nhật tên mới & đường dẫn sau khi đổi tên file (01/12/2026)**:

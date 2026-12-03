@@ -5788,9 +5788,10 @@
               <input type="text" id="nda-title" placeholder="VD: V/v phối hợp tổ chức hội nghị...">
             </div>
             <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
-              <div class="field-group"><label>Chức vụ người ký</label><input type="text" id="nda-signer-role" value="ĐỒN TRƯỞNG"></div>
-              <div class="field-group"><label>Nơi nhận (ngăn cách dấu ;)</label><input type="text" id="nda-receivers" value="Như trên; Lưu: VT."></div>
+              <div class="field-group"><label>Chức vụ người ký (dùng | để xuống dòng)</label><input type="text" id="nda-signer-role" value="ĐỒN TRƯỞNG" placeholder="VD: KT. ĐỒN TRƯỞNG | PHÓ ĐỒN TRƯỞNG"></div>
+              <div class="field-group"><label>Họ tên người ký</label><input type="text" id="nda-signer-name" placeholder="VD: Thiếu tá Võ Xuân Long"></div>
             </div>
+            <div class="field-group"><label>Nơi nhận (ngăn cách dấu ;)</label><input type="text" id="nda-receivers" value="Như trên; Lưu: VT."></div>
             <div class="field-group" style="flex:1; display:flex; flex-direction:column;">
               <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:4px;">
                 <label style="margin:0;">Nội dung văn bản (dán chữ thô / từ AI hoặc nạp file)</label>
@@ -5835,6 +5836,184 @@
         .replace(/\r\n/g, '\n')
         .trim();
 
+      const parseImportedDocHtmlOrText = (rawHtml, rawText) => {
+        const result = {
+          kindCode: '',
+          parentOrg: '',
+          orgName: '',
+          docNum: '',
+          placeDate: '',
+          title: '',
+          signerRole: '',
+          signerName: '',
+          receivers: '',
+          bodyLines: []
+        };
+
+        const detectKindFromText = (str) => {
+          const s = (str || '').trim().toUpperCase();
+          return ND30_TYPES.find(t => s === t.name || s.startsWith(t.name + ' ')) || null;
+        };
+
+        const pushParagraphs = (el) => {
+          const tag = (el.tagName || '').toUpperCase();
+          if (tag === 'TABLE') {
+            const trs = Array.from(el.querySelectorAll('tr'));
+            const tableText = trs.map(tr => Array.from(tr.querySelectorAll('th,td')).map(td => (td.textContent || '').replace(/\s+/g, ' ').trim())).filter(r => r.some(Boolean));
+            if (tableText.length === 0) return;
+            const flat = tableText.flat().join(' ');
+
+            // 1. Bảng Quốc hiệu & Cơ quan ở đầu văn bản
+            if (/CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM|Độc lập\s*[–-]\s*Tự do/i.test(flat)) {
+              trs.forEach(tr => {
+                const cells = Array.from(tr.querySelectorAll('th,td'));
+                if (cells[0]) {
+                  const leftLines = (cells[0].innerText || cells[0].textContent || '').split(/\n+/).map(x => x.trim()).filter(Boolean);
+                  leftLines.forEach(l => {
+                    if (/^Số\s*:/i.test(l)) {
+                      result.docNum = l.replace(/^Số\s*:/i, '').trim();
+                    } else if (!result.parentOrg && leftLines.length >= 2) {
+                      result.parentOrg = l;
+                    } else if (!result.orgName && !/^Số\s*:/i.test(l)) {
+                      result.orgName = l;
+                    }
+                  });
+                }
+                if (cells[1]) {
+                  const rightLines = (cells[1].innerText || cells[1].textContent || '').split(/\n+/).map(x => x.trim()).filter(Boolean);
+                  rightLines.forEach(l => {
+                    if (/ngày\s+.*tháng\s+.*năm/i.test(l)) result.placeDate = l;
+                  });
+                }
+              });
+              return;
+            }
+
+            // 2. Bảng Nơi nhận & Chữ ký ở cuối văn bản
+            if (/Nơi nhận\s*:|ĐỒN TRƯỞNG|THỦ TRƯỞNG|KT\.|TM\.|CHỦ TỊCH|GIÁM ĐỐC/i.test(flat)) {
+              trs.forEach(tr => {
+                const cells = Array.from(tr.querySelectorAll('th,td'));
+                cells.forEach(td => {
+                  const lines = (td.innerText || td.textContent || '').split(/\n+/).map(x => x.trim()).filter(Boolean);
+                  if (lines.some(l => /^Nơi nhận\s*:/i.test(l))) {
+                    const recs = lines.filter(l => !/^Nơi nhận\s*:/i.test(l)).map(l => l.replace(/^[-•*]\s*/, '').replace(/;$/, '').trim()).filter(Boolean);
+                    if (recs.length) result.receivers = recs.join('; ');
+                  } else if (lines.length > 0 && !/^\(Ký/i.test(lines[0])) {
+                    const roleLines = [];
+                    const nameLines = [];
+                    lines.forEach(l => {
+                      if (/^\(Ký/i.test(l)) return;
+                      if (l === l.toUpperCase() && /[A-ZÀ-Ỹ]/.test(l) && l.length <= 45) roleLines.push(l);
+                      else nameLines.push(l);
+                    });
+                    if (roleLines.length) result.signerRole = roleLines.join(' | ');
+                    if (nameLines.length) result.signerName = nameLines.join(' ');
+                  }
+                });
+              });
+              return;
+            }
+
+            // 3. Bảng dữ liệu thật ở nội dung -> giữ nguyên dạng bảng | col1 | col2 |
+            tableText.forEach(row => {
+              result.bodyLines.push('| ' + row.join(' | ') + ' |');
+            });
+            result.bodyLines.push('');
+            return;
+          }
+
+          if (/^(P|H[1-6]|LI|DIV|BLOCKQUOTE)$/.test(tag)) {
+            const txt = (el.innerText || el.textContent || '').replace(/\u00a0/g, ' ').replace(/\s+/g, ' ').trim();
+            if (txt) result.bodyLines.push(tag === 'LI' && !/^[-*•\d]/.test(txt) ? '- ' + txt : txt);
+            return;
+          }
+          Array.from(el.children || []).forEach(pushParagraphs);
+        };
+
+        if (rawHtml) {
+          const box = document.createElement('div');
+          box.innerHTML = rawHtml;
+          Array.from(box.children).forEach(pushParagraphs);
+        } else {
+          result.bodyLines = (rawText || '').replace(/\r\n/g, '\n').split('\n').map(x => x.trimEnd());
+        }
+
+        // Lọc tiếp các dòng header/footer dạng text thuần (nếu file không dùng bảng hoặc người dùng dán text)
+        const filtered = [];
+        let inRecBlock = false;
+        let expectTitleAfterKind = false;
+        for (let i = 0; i < result.bodyLines.length; i++) {
+          const line = (result.bodyLines[i] || '').trim();
+          if (!line) {
+            if (filtered.length > 0 && filtered[filtered.length - 1] !== '') filtered.push('');
+            continue;
+          }
+          if (/CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM|Độc lập\s*[–-]\s*Tự do\s*[–-]\s*Hạnh phúc/i.test(line)) continue;
+          if (/^Số\s*:/i.test(line) && i < 12) {
+            if (!result.docNum) result.docNum = line.replace(/^Số\s*:/i, '').trim();
+            continue;
+          }
+          if (/ngày\s+\d{1,2}\s+tháng\s+\d{1,2}\s+năm\s+\d{4}/i.test(line) && i < 12 && line.length < 65) {
+            if (!result.placeDate) result.placeDate = line;
+            continue;
+          }
+          if (i < 8 && line === line.toUpperCase() && !result.orgName && !detectKindFromText(line) && !/^\|/.test(line) && line.length < 70) {
+            if (!result.parentOrg) result.parentOrg = line;
+            else result.orgName = line;
+            continue;
+          }
+          const kMatch = i < 14 ? detectKindFromText(line) : null;
+          if (kMatch && !result.kindCode) {
+            result.kindCode = kMatch.code;
+            expectTitleAfterKind = true;
+            continue;
+          }
+          if (expectTitleAfterKind && !result.title && !/^Kính gửi\s*:/i.test(line) && !/^\|/.test(line)) {
+            result.title = line;
+            expectTitleAfterKind = false;
+            continue;
+          }
+          expectTitleAfterKind = false;
+
+          if (/^Nơi nhận\s*:/i.test(line)) {
+            inRecBlock = true;
+            const inlineRec = line.replace(/^Nơi nhận\s*:/i, '').trim();
+            if (inlineRec) result.receivers = (result.receivers ? result.receivers + '; ' : '') + inlineRec;
+            continue;
+          }
+          if (inRecBlock) {
+            if (/^(KT\.|TM\.|ĐỒN TRƯỞNG|THỦ TRƯỞNG|CHỦ TỊCH|GIÁM ĐỐC)/i.test(line)) {
+              inRecBlock = false;
+              result.signerRole = line;
+            } else {
+              const cleaned = line.replace(/^[-•*]\s*/, '').replace(/;$/, '').trim();
+              if (cleaned) result.receivers = (result.receivers ? result.receivers + '; ' : '') + cleaned;
+            }
+            continue;
+          }
+          if (i >= result.bodyLines.length - 6 && /^(KT\.|TM\.|ĐỒN TRƯỞNG|PHÓ ĐỒN TRƯỞNG|THỦ TRƯỞNG|CHỦ TỊCH|GIÁM ĐỐC)/i.test(line)) {
+            result.signerRole = result.signerRole ? (result.signerRole + ' | ' + line) : line;
+            continue;
+          }
+          if (result.signerRole && i >= result.bodyLines.length - 4 && !/^\(Ký/i.test(line) && line.length < 50 && !result.signerName) {
+            result.signerName = line;
+            continue;
+          }
+          if (/^\(Ký/i.test(line)) continue;
+          filtered.push(line);
+        }
+
+        if (!result.kindCode && result.docNum) {
+          const m = result.docNum.match(/\/([A-Za-zÀ-ỹ]+)-/);
+          if (m) {
+            const found = ND30_TYPES.find(t => t.code.toLowerCase() === m[1].toLowerCase() || (t.code === 'QĐ_QD' && m[1].toUpperCase() === 'QYD'));
+            if (found) result.kindCode = found.code;
+          }
+        }
+        result.bodyText = filtered.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+        return result;
+      };
+
       const evaluateNd30 = () => {
         const k = getKindObj();
         const parent = $('nda-parent').value.trim();
@@ -5843,25 +6022,34 @@
         const dateStr = $('nda-date').value.trim();
         const title = $('nda-title').value.trim();
         const role = $('nda-signer-role').value.trim();
+        const signerName = $('nda-signer-name').value.trim();
         const rec = $('nda-receivers').value.trim();
         const body = $('nda-body').value.trim();
-        const allTxt = [parent, org, num, dateStr, title, role, rec, body].join('\n');
+        const allTxt = [parent, org, num, dateStr, title, role, signerName, rec, body].join('\n');
 
         const issues = [];
         let sFormat = 100, sTitle = 100, sBody = 100, sSign = 100;
 
         if (!parent || !org) { sFormat -= 25; issues.push('Thiếu tên Cơ quan chủ quản hoặc Cơ quan ban hành.'); }
-        if (!num) { sFormat -= 25; issues.push(`Chưa nhập Số / Ký hiệu văn bản (gợi ý: ${k.numHint}).`); }
+        if (!num) {
+          sFormat -= 25; issues.push(`Chưa nhập Số / Ký hiệu văn bản (gợi ý: ${k.numHint}).`);
+        } else if (/^\//.test(num) || /\.\.\./.test(num)) {
+          sFormat -= 15; issues.push(`Số văn bản "${num}" đang để trống phần số thứ tự trước dấu "/".`);
+        }
         if (!dateStr) { sFormat -= 15; issues.push('Thiếu Địa danh & Ngày tháng ban hành.'); }
-        if (/\[.*?\]/.test(allTxt) || /\.\.\./.test(num)) { sFormat -= 20; issues.push('Còn ký tự giữ chỗ dạng [...] hoặc ... chưa điền thật.'); }
+        if (/\[.*?\]/.test(allTxt)) { sFormat -= 20; issues.push('Còn ký tự giữ chỗ dạng [...] chưa điền thật.'); }
 
         if (!title || title.length < 6) { sTitle -= 40; issues.push('Chưa nhập Trích yếu nội dung văn bản (hoặc quá ngắn).'); }
         if (k.hasKinhGui && !/kính gửi\s*:/i.test(body)) { sTitle -= 25; issues.push(`Loại "${k.label}" chuẩn NĐ 30 nên có dòng "Kính gửi:" ở đầu nội dung.`); }
+        if (/CỘNG HÒA XÃ HỘI|Nơi nhận\s*:/i.test(body)) {
+          sBody -= 30; issues.push('Ô Nội dung đang bị dính Quốc hiệu hoặc Nơi nhận gây lặp trang — bấm "✨ Tự động chuẩn hóa lỗi" để tách gọn.');
+        }
 
         if (!body || body.length < 30) { sBody -= 45; issues.push('Nội dung văn bản còn trống hoặc quá ngắn (< 30 ký tự).'); }
         if (/^#{1,6}\s|\*\*.*?\*\*/m.test(body)) { sBody -= 25; issues.push('Nội dung còn ký tự Markdown (### hoặc **...**) chưa làm sạch.'); }
 
-        if (!role) { sSign -= 40; issues.push('Thiếu chức vụ người ký ban hành.'); }
+        if (!role) { sSign -= 35; issues.push('Thiếu chức vụ người ký ban hành.'); }
+        if (!signerName) { sSign -= 15; issues.push('Chưa nhập Họ tên người ký (VD: Thiếu tá Võ Xuân Long).'); }
         if (!rec) { sSign -= 25; issues.push('Thiếu mục Nơi nhận.'); }
 
         sFormat = Math.max(0, sFormat);
@@ -5879,34 +6067,59 @@
         const num = escapeHtml($('nda-num').value.trim() || k.numHint);
         const dateStr = escapeHtml($('nda-date').value.trim());
         const title = escapeHtml($('nda-title').value.trim() || k.titleHint);
-        const role = escapeHtml($('nda-signer-role').value.trim() || 'THỦ TRƯỞNG ĐƠN VỊ');
+        const roleLines = ($('nda-signer-role').value.trim() || 'THỦ TRƯỞNG ĐƠN VỊ').split(/\s*\|\s*|\n+/).filter(Boolean);
+        const signerName = escapeHtml($('nda-signer-name').value.trim());
         const recItems = ($('nda-receivers').value.trim() || 'Lưu: VT.').split(/[;\n]+/).map(s => s.trim()).filter(Boolean);
         const rawBody = cleanMarkdownNoise($('nda-body').value);
-        const bodyHtml = (rawBody ? rawBody.split(/\n/) : ['(Chưa nhập nội dung văn bản)']).map(line => {
+
+        const lines = rawBody ? rawBody.split(/\n/) : ['(Chưa nhập nội dung văn bản)'];
+        const chunks = [];
+        let tblRows = [];
+        const flushTable = () => {
+          if (tblRows.length === 0) return;
+          const rowsHtml = tblRows.map((cells, rIdx) => `
+            <tr>
+              ${cells.map(c => `<${rIdx === 0 ? 'th' : 'td'} style="border:1px solid #334155; padding:5px 7px; font-size:12.5px; ${rIdx === 0 ? 'background:#f8fafc; font-weight:700; text-align:center;' : ''}">${escapeHtml(c)}</${rIdx === 0 ? 'th' : 'td'}>`).join('')}
+            </tr>
+          `).join('');
+          chunks.push(`<table style="width:100%; border-collapse:collapse; margin:8px 0 10px;">${rowsHtml}</table>`);
+          tblRows = [];
+        };
+
+        lines.forEach(line => {
           const t = line.trim();
-          if (!t) return '<div style="height:8px;"></div>';
+          if (/^\|.*\|$/.test(t)) {
+            const cells = t.slice(1, -1).split('|').map(x => x.trim());
+            if (cells.every(c => /^[-:]+$/.test(c))) return;
+            tblRows.push(cells);
+            return;
+          }
+          flushTable();
+          if (!t) { chunks.push('<div style="height:6px;"></div>'); return; }
           if (/^(I|II|III|IV|V|VI|VII|VIII|IX|X)\.\s/i.test(t) || /^(Điều\s+\d+|Chương\s+[IVX]+|QUYẾT ĐỊNH:)/i.test(t)) {
-            return `<p style="margin:6px 0 4px; font-weight:700; text-indent:0;">${escapeHtml(t)}</p>`;
+            chunks.push(`<p style="margin:6px 0 4px; font-weight:700; text-indent:0;">${escapeHtml(t)}</p>`);
+          } else if (/^Kính gửi\s*:/i.test(t)) {
+            chunks.push(`<p style="margin:6px 0 8px; text-align:center; font-weight:700;">${escapeHtml(t)}</p>`);
+          } else {
+            chunks.push(`<p style="margin:0 0 5px; text-indent:28px; text-align:justify;">${escapeHtml(t)}</p>`);
           }
-          if (/^Kính gửi\s*:/i.test(t)) {
-            return `<p style="margin:6px 0 8px; text-align:center; font-weight:700;">${escapeHtml(t)}</p>`;
-          }
-          return `<p style="margin:0 0 5px; text-indent:28px; text-align:justify;">${escapeHtml(t)}</p>`;
-        }).join('');
+        });
+        flushTable();
+        const bodyHtml = chunks.join('');
 
         return `
-          <div style="background:#fff; color:#111; font-family:'Times New Roman', Times, serif; font-size:13.5px; line-height:1.45; padding:26px 28px; border-radius:4px; box-shadow:0 2px 10px rgba(0,0,0,0.08); max-width:680px; margin:0 auto;">
+          <div style="background:#fff; color:#111; font-family:'Times New Roman', Times, serif; font-size:13.5px; line-height:1.45; padding:24px 26px; border-radius:4px; box-shadow:0 2px 10px rgba(0,0,0,0.08); max-width:680px; margin:0 auto;">
             <table style="width:100%; border-collapse:collapse; margin-bottom:14px;">
               <tr>
                 <td style="width:45%; vertical-align:top; text-align:center; padding-right:8px;">
-                  <div style="font-size:11.5px; text-transform:uppercase;">${parent}</div>
-                  <div style="font-size:12px; font-weight:700; text-transform:uppercase;">${org}</div>
+                  <div style="font-size:11px; text-transform:uppercase;">${parent}</div>
+                  <div style="font-size:11.5px; font-weight:700; text-transform:uppercase;">${org}</div>
                   <div style="width:90px; border-top:1px solid #111; margin:4px auto 6px;"></div>
                   <div style="font-size:12.5px;">Số: ${num}</div>
                 </td>
                 <td style="width:55%; vertical-align:top; text-align:center; padding-left:8px;">
-                  <div style="font-size:11.5px; font-weight:700; white-space:nowrap;">CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</div>
-                  <div style="font-size:12.5px; font-weight:700;">Độc lập - Tự do - Hạnh phúc</div>
+                  <div style="font-size:11px; font-weight:700; white-space:nowrap;">CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</div>
+                  <div style="font-size:12px; font-weight:700;">Độc lập - Tự do - Hạnh phúc</div>
                   <div style="width:130px; border-top:1px solid #111; margin:4px auto 6px;"></div>
                   <div style="font-size:12.5px; font-style:italic;">${dateStr}</div>
                 </td>
@@ -5925,9 +6138,9 @@
                   ${recItems.map(r => `<div>- ${escapeHtml(r)}</div>`).join('')}
                 </td>
                 <td style="width:48%; vertical-align:top; text-align:center;">
-                  <div style="font-size:12.5px; font-weight:700; text-transform:uppercase;">${role}</div>
-                  <div style="height:48px;"></div>
-                  <div style="font-size:12px; color:#64748b; font-style:italic;">(Ký, ghi rõ họ tên và đóng dấu)</div>
+                  ${roleLines.map(rl => `<div style="font-size:12.5px; font-weight:700; text-transform:uppercase;">${escapeHtml(rl)}</div>`).join('')}
+                  <div style="height:44px;"></div>
+                  ${signerName ? `<div style="font-size:13px; font-weight:700;">${signerName}</div>` : '<div style="font-size:12px; color:#64748b; font-style:italic;">(Ký, ghi rõ họ tên và đóng dấu)</div>'}
                 </td>
               </tr>
             </table>
@@ -5991,7 +6204,7 @@
         b.onclick = () => { activeTab = b.dataset.tab; renderRightPanel(); };
       });
 
-      ['nda-parent', 'nda-org', 'nda-num', 'nda-date', 'nda-title', 'nda-signer-role', 'nda-receivers', 'nda-body'].forEach(id => {
+      ['nda-parent', 'nda-org', 'nda-num', 'nda-date', 'nda-title', 'nda-signer-role', 'nda-signer-name', 'nda-receivers', 'nda-body'].forEach(id => {
         $(id).addEventListener('input', renderRightPanel);
       });
 
@@ -6012,24 +6225,36 @@
         showToast(`Đã điền sườn chuẩn "${k.label}" theo NĐ 30!`);
       };
 
+      const applyParsedFields = (parsed, fallbackName) => {
+        if (parsed.kindCode) $('nda-kind').value = parsed.kindCode;
+        if (parsed.parentOrg) $('nda-parent').value = parsed.parentOrg;
+        if (parsed.orgName) $('nda-org').value = parsed.orgName;
+        if (parsed.docNum) $('nda-num').value = parsed.docNum;
+        if (parsed.placeDate) $('nda-date').value = parsed.placeDate;
+        if (parsed.title) $('nda-title').value = parsed.title;
+        else if (fallbackName && !$('nda-title').value.trim()) $('nda-title').value = fallbackName;
+        if (parsed.signerRole) $('nda-signer-role').value = parsed.signerRole;
+        if (parsed.signerName) $('nda-signer-name').value = parsed.signerName;
+        if (parsed.receivers) $('nda-receivers').value = parsed.receivers;
+        if (parsed.bodyText) $('nda-body').value = parsed.bodyText;
+      };
+
       $('nda-file-in').onchange = async (e) => {
         const file = e.target.files && e.target.files[0];
         if (!file) return;
         try {
-          let txt = '';
           if (/\.docx$/i.test(file.name) && window.mammoth) {
             const buf = await file.arrayBuffer();
-            const res = await window.mammoth.extractRawText({ arrayBuffer: buf });
-            txt = res.value || '';
+            const res = await window.mammoth.convertToHtml({ arrayBuffer: buf });
+            const parsed = parseImportedDocHtmlOrText(res.value || '', '');
+            applyParsedFields(parsed, file.name.replace(/\.docx$/i, ''));
           } else {
-            txt = await file.text();
-          }
-          $('nda-body').value = txt.trim();
-          if (!$('nda-title').value.trim()) {
-            $('nda-title').value = file.name.replace(/\.(docx|txt)$/i, '');
+            const txt = await file.text();
+            const parsed = parseImportedDocHtmlOrText('', txt);
+            applyParsedFields(parsed, file.name.replace(/\.txt$/i, ''));
           }
           renderRightPanel();
-          showToast(`Đã nạp nội dung từ "${file.name}" để chuẩn hóa!`);
+          showToast(`✔ Đã bóc tách thông tin, bảng biểu & nội dung từ "${file.name}"!`);
         } catch (err) {
           showToast('Không đọc được file này: ' + err.message, 'error');
         }
@@ -6037,6 +6262,8 @@
       };
 
       $('nda-btn-fix').onclick = () => {
+        const parsed = parseImportedDocHtmlOrText('', $('nda-body').value);
+        applyParsedFields(parsed, '');
         const k = getKindObj();
         if (!$('nda-parent').value.trim()) $('nda-parent').value = 'BAN CHỈ HUY BỘ ĐỘI BIÊN PHÒNG';
         if (!$('nda-org').value.trim()) $('nda-org').value = 'ĐỒN BIÊN PHÒNG CỒN CỎ';
@@ -6048,7 +6275,7 @@
           $('nda-body').value = 'Kính gửi: ...\n\n' + $('nda-body').value;
         }
         renderRightPanel();
-        showToast('✔ Đã chuẩn hóa ký tự rác & bổ sung thể thức còn thiếu!');
+        showToast('✔ Đã tách phần đầu/cuối bị trùng, dọn ký tự rác & chuẩn hóa NĐ 30!');
       };
 
       $('nda-btn-pdf').onclick = () => {
@@ -6092,7 +6319,10 @@
             docNum: $('nda-num').value.trim(),
             placeDate: $('nda-date').value.trim(),
             titleText,
-            aiBodyText: cleanMarkdownNoise($('nda-body').value)
+            aiBodyText: cleanMarkdownNoise($('nda-body').value),
+            signerRole: $('nda-signer-role').value.trim(),
+            signerName: $('nda-signer-name').value.trim(),
+            receivers: $('nda-receivers').value.trim()
           });
           if (!res.ok) {
             showNiceAlert('Lỗi tạo văn bản', `<p>${escapeHtml(res.error)}</p>`);

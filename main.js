@@ -1012,12 +1012,17 @@ function parseAiTextToNd30(rawText, userKind, userTitle, userNum) {
 // 2. Tạo nhanh văn bản mới từ mẫu chuẩn NĐ 30 (hỗ trợ dán thẳng văn bản từ AI)
 ipcMain.handle('create-nd30-template', async (_e, opts) => {
   try {
-    const { rootPath, relParts, fileName, kind, parentOrg, orgName, docNum, placeDate, titleText, aiBodyText } = opts || {};
+    const { rootPath, relParts, fileName, kind, parentOrg, orgName, docNum, placeDate, titleText, aiBodyText, signerRole, signerName, receivers } = opts || {};
     if (!rootPath) return { ok: false, error: 'Chưa chọn thư mục lưu.' };
     const targetDir = path.join(rootPath, ...(relParts || []));
     fs.mkdirSync(targetDir, { recursive: true });
 
     const parsed = parseAiTextToNd30(aiBodyText, kind, titleText, docNum);
+    if (signerRole && String(signerRole).trim()) parsed.signerTitle = String(signerRole).trim().replace(/\s*\|\s*/g, '\n');
+    if (signerName && String(signerName).trim()) parsed.signerName = String(signerName).trim();
+    if (receivers && String(receivers).trim()) {
+      parsed.recipients = String(receivers).split(/[;\n]+/).map(s => s.trim()).filter(Boolean).map(s => s.startsWith('-') ? s : `- ${s}`);
+    }
     let desiredName = fileName;
     if (/^(CÔNG VĂN|BÁO CÁO|KẾ HOẠCH|TỜ TRÌNH|QUYẾT ĐỊNH)\s+mới\.docx$/i.test(desiredName) && parsed.subtitleLines.length > 0) {
       const autoTitle = `${parsed.finalKind} - ${parsed.subtitleLines[0]}`.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 65);
