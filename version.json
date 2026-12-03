@@ -1,6 +1,6 @@
 {
-  "version": "1.6.2",
+  "version": "1.6.3",
   "releaseDate": "2026-12-03",
-  "notes": "v1.6.2: Sửa lỗi tách dòng trong ô bảng Word (hết dính chữ Cơ quan chủ quản/ban hành & KT. ĐỒN TRƯỞNG | PHÓ ĐỒN TRƯỞNG) và không hút nhầm tiêu đề mục I. ĐẶC ĐIỂM TÌNH HÌNH lên phần đầu.",
+  "notes": "v1.6.3: Thêm Mục 12 - Xem, Quét chữ (PDF chữ gốc chuẩn 100% + OCR Tiếng Việt cho PDF scan) & Copy chuẩn nội dung hoặc chuyển sang Mục 11 NĐ 30.",
   "otaUrl": "https://github.com/truong787833/quan-ly-van-ban/releases/latest/download/latest_ota_package.zip"
 }

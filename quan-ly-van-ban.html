@@ -1518,6 +1518,13 @@
               </div>
               <button class="btn-sm btn-primary" onclick="openExtraTool('nd30_assistant')">Mở ra</button>
             </div>
+            <div class="tool-card" style="border-color:#86efac; background:linear-gradient(135deg,#f8fffb,#ecfdf5);">
+              <div>
+                <div class="tool-card-title">12. Xem, Quét chữ &amp; Copy chuẩn từ PDF</div>
+                <div class="tool-card-desc">Xem từng trang PDF, trích xuất chuẩn xác từng dòng/bảng hoặc OCR Tiếng Việt bản scan để copy.</div>
+              </div>
+              <button class="btn-sm btn-primary" onclick="openExtraTool('pdf_ocr_copy')">Mở ra</button>
+            </div>
           </div>
         </div>
       </section>
@@ -4833,7 +4840,7 @@
     const titleEl = $('extra-tool-title');
     const bodyEl = $('extra-tool-body');
     const modalBox = bodyEl.closest('.modal-box');
-    if (modalBox) modalBox.style.maxWidth = toolKey === 'nd30_assistant' ? '1140px' : '';
+    if (modalBox) modalBox.style.maxWidth = (toolKey === 'nd30_assistant' || toolKey === 'pdf_ocr_copy') ? '1140px' : '';
 
     if (toolKey === 'deadline') {
       titleEl.textContent = '1. Lịch & nhắc hạn chót (Deadline) của văn bản';
@@ -6354,8 +6361,310 @@
         }
       };
 
-      $('nda-body').value = ND30_TYPES[0].bodyTpl;
+      if (window._qlvbPendingNd30Text) {
+        const raw = window._qlvbPendingNd30Text;
+        const pTitle = window._qlvbPendingNd30Title || '';
+        window._qlvbPendingNd30Text = '';
+        window._qlvbPendingNd30Title = '';
+        const parsed = parseImportedDocHtmlOrText('', raw);
+        applyParsedFields(parsed, pTitle);
+      } else {
+        $('nda-body').value = ND30_TYPES[0].bodyTpl;
+      }
       renderRightPanel();
+    } else if (toolKey === 'pdf_ocr_copy') {
+      titleEl.textContent = '12. Xem, Quét chữ (OCR Tiếng Việt) & Copy chuẩn nội dung từ PDF';
+      const pdfDocs = state.docs.filter(d => (d.ext || '').toLowerCase() === 'pdf' && !d.missingOriginal);
+      bodyEl.innerHTML = `
+        <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center; background:#f8fafc; padding:10px; border-radius:8px; border:1px solid var(--border-color); margin-bottom:10px;">
+          <select id="poc-doc-sel" style="flex:1; min-width:240px; padding:6px 10px; border:1px solid var(--border-color); border-radius:8px; font-size:13px;">
+            <option value="">-- Chọn file PDF trong thư mục quản lý (${pdfDocs.length} file) --</option>
+            ${pdfDocs.map(d => `<option value="${d.id}" ${preselectedDocId === d.id ? 'selected' : ''}>${escapeHtml(d.name)} (${escapeHtml(d.category || 'Khác')})</option>`).join('')}
+          </select>
+          <label class="btn-secondary" style="padding:6px 12px; font-size:12.5px; cursor:pointer; margin:0;">
+            📂 Mở file PDF từ máy...
+            <input type="file" id="poc-file-in" accept=".pdf" style="display:none;">
+          </label>
+          <button type="button" class="btn-primary" id="poc-scan-page" style="padding:6px 12px; font-size:12.5px;">🔍 Quét trang này</button>
+          <button type="button" class="btn-primary" id="poc-scan-all" style="padding:6px 12px; font-size:12.5px; background:#0f766e; border-color:#0f766e;">📑 Quét tất cả trang</button>
+          <button type="button" class="btn-secondary" id="poc-force-ocr" style="padding:6px 10px; font-size:12px;" title="Dùng khi PDF là ảnh scan hoặc bị lỗi font TCVN3/VNI">📷 OCR Tiếng Việt</button>
+        </div>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px; align-items:stretch;">
+          <div style="border:1px solid var(--border-color); border-radius:10px; overflow:hidden; background:#e2e8f0; display:flex; flex-direction:column;">
+            <div style="padding:7px 10px; background:#fff; border-bottom:1px solid var(--border-color); display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap;">
+              <div style="display:flex; gap:4px; align-items:center;">
+                <button type="button" class="btn-secondary" id="poc-prev" style="padding:3px 8px; font-size:12px;">◀</button>
+                <span id="poc-page-info" style="font-size:12.5px; font-weight:700; min-width:85px; text-align:center;">Trang 0 / 0</span>
+                <button type="button" class="btn-secondary" id="poc-next" style="padding:3px 8px; font-size:12px;">▶</button>
+              </div>
+              <div style="display:flex; gap:4px; align-items:center;">
+                <button type="button" class="btn-secondary" id="poc-zout" style="padding:3px 8px; font-size:12px;">－</button>
+                <span id="poc-zoom-txt" style="font-size:12px; min-width:42px; text-align:center;">100%</span>
+                <button type="button" class="btn-secondary" id="poc-zin" style="padding:3px 8px; font-size:12px;">＋</button>
+              </div>
+              <span id="poc-layer-badge" style="font-size:11.5px; font-weight:700; color:#475569;">Chưa mở PDF</span>
+            </div>
+            <div id="poc-canvas-wrap" style="height:490px; overflow:auto; padding:12px; text-align:center;">
+              <div style="padding:60px 20px; color:#475569; font-size:13px;">Chọn file PDF ở trên hoặc bấm <strong>Mở file PDF từ máy...</strong> để xem và quét chữ.</div>
+            </div>
+          </div>
+          <div style="border:1px solid var(--border-color); border-radius:10px; overflow:hidden; background:#fff; display:flex; flex-direction:column;">
+            <div style="padding:7px 10px; background:#eff6ff; border-bottom:1px solid var(--border-color); display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap;">
+              <span id="poc-status" style="font-size:12.5px; font-weight:700; color:#1d4ed8;">Nội dung chữ trích xuất</span>
+              <div style="display:flex; gap:4px; flex-wrap:wrap;">
+                <button type="button" class="btn-secondary" id="poc-btn-unwrap" style="padding:4px 8px; font-size:11.5px;" title="Nối các dòng bị ngắt giữa câu thành đoạn văn liền mạch">🧹 Nối dòng liền câu</button>
+                <button type="button" class="btn-secondary" id="poc-btn-txt" style="padding:4px 8px; font-size:11.5px;">💾 Lưu .txt</button>
+                <button type="button" class="btn-primary" id="poc-btn-copy" style="padding:4px 10px; font-size:12px;">📋 Copy toàn bộ</button>
+              </div>
+            </div>
+            <textarea id="poc-out" style="flex:1; height:435px; padding:12px; border:none; outline:none; resize:none; font-family:'Times New Roman', Times, serif; font-size:14px; line-height:1.55;" placeholder="Nội dung chữ quét từ PDF sẽ hiện chính xác ở đây để anh kiểm tra và copy..."></textarea>
+            <div style="padding:8px 10px; background:#f8fafc; border-top:1px solid var(--border-color); display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+              <span style="font-size:11.5px; color:var(--text-muted);">Hỗ trợ cả PDF chữ sẵn (100% chuẩn dấu) &amp; PDF scan/ảnh (OCR Tiếng Việt).</span>
+              <button type="button" class="btn-secondary" id="poc-btn-nd30" style="padding:5px 10px; font-size:12px; font-weight:700; color:#1d4ed8; border-color:#93c5fd;">📝 Đưa sang Trợ lý NĐ 30 (Mục 11)</button>
+            </div>
+          </div>
+        </div>
+      `;
+
+      let curPdf = null;
+      let curPage = 1;
+      let curScale = 1.25;
+      let curPdfName = 'VanBan_PDF';
+
+      const ensureTesseract = () => new Promise((resolve, reject) => {
+        if (window.Tesseract) return resolve(window.Tesseract);
+        const s = document.createElement('script');
+        s.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
+        s.onload = () => window.Tesseract ? resolve(window.Tesseract) : reject(new Error('Không khởi tạo được Tesseract OCR.'));
+        s.onerror = () => reject(new Error('Không tải được bộ OCR Tiếng Việt (cần kết nối Internet cho lần đầu tiên).'));
+        document.head.appendChild(s);
+      });
+
+      const extractPdfPageAccurate = async (page) => {
+        const content = await page.getTextContent();
+        const items = (content.items || []).filter(it => (it.str || '').length > 0 && it.transform);
+        if (items.length === 0) return '';
+
+        const mapped = items.map(it => {
+          const x = it.transform[4];
+          const y = it.transform[5];
+          const h = Math.max(8, Math.abs(it.transform[3]) || Math.abs(it.transform[0]) || 12);
+          const w = Math.max(0, it.width || 0);
+          return { str: it.str, x, y, w, h };
+        });
+
+        mapped.sort((a, b) => (Math.abs(b.y - a.y) > Math.min(a.h, b.h) * 0.45) ? (b.y - a.y) : (a.x - b.x));
+
+        const lines = [];
+        for (const it of mapped) {
+          const lastLine = lines[lines.length - 1];
+          if (lastLine && Math.abs(lastLine.y - it.y) <= Math.max(lastLine.h, it.h) * 0.45) {
+            lastLine.items.push(it);
+          } else {
+            lines.push({ y: it.y, h: it.h, items: [it] });
+          }
+        }
+
+        const outLines = [];
+        let prevY = null;
+        for (const ln of lines) {
+          ln.items.sort((a, b) => a.x - b.x);
+          if (prevY !== null && (prevY - ln.y) > ln.h * 2.1) outLines.push('');
+          prevY = ln.y;
+
+          let rowStr = '';
+          let prevEnd = null;
+          for (const it of ln.items) {
+            const text = it.str;
+            if (prevEnd !== null) {
+              const gap = it.x - prevEnd;
+              if (gap > it.h * 1.8) rowStr += '   ';
+              else if (gap > it.h * 0.22 && !rowStr.endsWith(' ') && !text.startsWith(' ')) rowStr += ' ';
+            }
+            rowStr += text;
+            prevEnd = it.x + it.w;
+          }
+          const clean = rowStr.replace(/\u00a0/g, ' ').trim();
+          if (clean) outLines.push(clean);
+        }
+        return outLines.join('\n');
+      };
+
+      const ocrPdfPage = async (page, pageNum, totalPages) => {
+        const Tesseract = await ensureTesseract();
+        const vp = page.getViewport({ scale: 2.4 });
+        const cvs = document.createElement('canvas');
+        cvs.width = vp.width;
+        cvs.height = vp.height;
+        const ctx = cvs.getContext('2d');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, cvs.width, cvs.height);
+        await page.render({ canvasContext: ctx, viewport: vp }).promise;
+
+        $('poc-status').textContent = `⏳ Đang OCR Tiếng Việt trang ${pageNum}/${totalPages}...`;
+        const res = await Tesseract.recognize(cvs, 'vie', {
+          logger: m => {
+            if (m && m.status === 'recognizing text' && typeof m.progress === 'number') {
+              $('poc-status').textContent = `⏳ Đang OCR Tiếng Việt trang ${pageNum}/${totalPages}: ${Math.round(m.progress * 100)}%`;
+            }
+          }
+        });
+        return (res && res.data && res.data.text ? res.data.text : '').trim();
+      };
+
+      const renderCurrentPdfPage = async () => {
+        if (!curPdf) return;
+        const page = await curPdf.getPage(curPage);
+        const vp = page.getViewport({ scale: curScale });
+        const wrap = $('poc-canvas-wrap');
+        wrap.innerHTML = '';
+        const cvs = document.createElement('canvas');
+        cvs.width = vp.width;
+        cvs.height = vp.height;
+        cvs.style.cssText = 'background:#fff; box-shadow:0 2px 10px rgba(0,0,0,0.18); max-width:none;';
+        wrap.appendChild(cvs);
+        await page.render({ canvasContext: cvs.getContext('2d'), viewport: vp }).promise;
+
+        $('poc-page-info').textContent = `Trang ${curPage} / ${curPdf.numPages}`;
+        $('poc-zoom-txt').textContent = `${Math.round((curScale / 1.25) * 100)}%`;
+        const txt = await extractPdfPageAccurate(page);
+        const badge = $('poc-layer-badge');
+        if (txt && txt.replace(/\s+/g, '').length >= 15) {
+          badge.textContent = '✅ Trang có chữ sẵn (chuẩn 100%)';
+          badge.style.color = '#15803d';
+        } else {
+          badge.textContent = '📷 Trang ảnh scan (cần OCR Tiếng Việt)';
+          badge.style.color = '#b45309';
+        }
+      };
+
+      const loadPdfArrayBuffer = async (ab, name) => {
+        if (!window.pdfjsLib) { showToast('Thiếu thư viện pdf.js!', 'error'); return; }
+        curPdfName = (name || 'VanBan').replace(/\.pdf$/i, '');
+        $('poc-status').textContent = '⏳ Đang mở file PDF...';
+        curPdf = await window.pdfjsLib.getDocument({ data: ab }).promise;
+        curPage = 1;
+        await renderCurrentPdfPage();
+        // Tự động quét trang 1 ngay khi mở file
+        const firstPage = await curPdf.getPage(1);
+        const t1 = await extractPdfPageAccurate(firstPage);
+        if (t1 && t1.replace(/\s+/g, '').length >= 15) {
+          $('poc-out').value = t1;
+          $('poc-status').textContent = `✔ Đã trích xuất chuẩn trang 1/${curPdf.numPages} (PDF chữ gốc)`;
+        } else {
+          $('poc-out').value = '';
+          $('poc-status').textContent = `📷 Trang 1 là ảnh scan — bấm "Quét trang này" hoặc "OCR Tiếng Việt"`;
+        }
+      };
+
+      const scanPages = async (mode) => {
+        if (!curPdf) { showToast('Vui lòng chọn hoặc mở một file PDF trước!'); return; }
+        const forceOcr = mode === 'force_ocr';
+        const pages = mode === 'all' ? Array.from({ length: curPdf.numPages }, (_, i) => i + 1) : [curPage];
+        const parts = [];
+        try {
+          for (const pNum of pages) {
+            const page = await curPdf.getPage(pNum);
+            let txt = forceOcr ? '' : await extractPdfPageAccurate(page);
+            const usedOcr = forceOcr || !txt || txt.replace(/\s+/g, '').length < 15;
+            if (usedOcr) {
+              txt = await ocrPdfPage(page, pNum, curPdf.numPages);
+            }
+            if (pages.length > 1) parts.push(`--- TRANG ${pNum} ---\n${txt}`);
+            else parts.push(txt);
+          }
+          $('poc-out').value = parts.join('\n\n').trim();
+          $('poc-status').textContent = `✔ Hoàn tất quét ${pages.length} trang (${forceOcr ? 'OCR Tiếng Việt' : 'Tự động chuẩn xác'})`;
+          showToast('✔ Đã quét chữ từ PDF xong! Anh có thể kiểm tra và Copy.');
+        } catch (err) {
+          $('poc-status').textContent = '✖ Lỗi quét chữ PDF';
+          showNiceAlert('Không quét được PDF', `<p>${escapeHtml(err.message)}</p>`);
+        }
+      };
+
+      $('poc-doc-sel').onchange = async (e) => {
+        const id = e.target.value;
+        if (!id) return;
+        const d = state.docs.find(x => x.id === id);
+        if (!d) return;
+        if (!isElectron) { showToast('Mở file từ thư mục chỉ hỗ trợ trên bản .exe, hãy dùng nút "Mở file PDF từ máy...".'); return; }
+        const fullP = d.fullPath || [d.rootFolder || state.nativeRootPath, ...getDocPathParts(d), d.name].join('\\');
+        const u8 = await window.ElectronBridge.readFileBuffer(fullP);
+        if (!u8) { showToast('Không đọc được file PDF trên máy!', 'error'); return; }
+        await loadPdfArrayBuffer(u8.buffer ? u8 : new Uint8Array(u8), d.name);
+      };
+
+      $('poc-file-in').onchange = async (e) => {
+        const f = e.target.files && e.target.files[0];
+        if (!f) return;
+        const ab = await f.arrayBuffer();
+        await loadPdfArrayBuffer(ab, f.name);
+        e.target.value = '';
+      };
+
+      $('poc-prev').onclick = async () => { if (curPdf && curPage > 1) { curPage--; await renderCurrentPdfPage(); } };
+      $('poc-next').onclick = async () => { if (curPdf && curPage < curPdf.numPages) { curPage++; await renderCurrentPdfPage(); } };
+      $('poc-zin').onclick = async () => { if (curPdf && curScale < 2.5) { curScale += 0.25; await renderCurrentPdfPage(); } };
+      $('poc-zout').onclick = async () => { if (curPdf && curScale > 0.6) { curScale -= 0.25; await renderCurrentPdfPage(); } };
+
+      $('poc-scan-page').onclick = () => scanPages('page');
+      $('poc-scan-all').onclick = () => scanPages('all');
+      $('poc-force-ocr').onclick = () => scanPages('force_ocr');
+
+      $('poc-btn-unwrap').onclick = () => {
+        const raw = $('poc-out').value;
+        if (!raw.trim()) return;
+        const lines = raw.split('\n');
+        const out = [];
+        for (const l of lines) {
+          const t = l.trim();
+          if (!t) { out.push(''); continue; }
+          const prev = out.length ? out[out.length - 1] : '';
+          const isSpecial = /^([-•*+]|(\d+|[IVX]+)\.|Chương\s|Điều\s|Kính gửi|Nơi nhận|Số:|--- TRANG)/i.test(t) || /\s{3,}/.test(t);
+          if (prev && !isSpecial && !/[.:;!?…]$/.test(prev) && !/^--- TRANG/.test(prev)) {
+            out[out.length - 1] = prev + ' ' + t;
+          } else {
+            out.push(t);
+          }
+        }
+        $('poc-out').value = out.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+        showToast('✔ Đã nối gọn các dòng bị ngắt giữa câu!');
+      };
+
+      $('poc-btn-copy').onclick = async () => {
+        const txt = $('poc-out').value;
+        if (!txt.trim()) { showToast('Chưa có chữ nào để copy!'); return; }
+        try {
+          await navigator.clipboard.writeText(txt);
+          showToast('✔ Đã copy toàn bộ nội dung chữ chuẩn vào Clipboard!');
+        } catch (e) {
+          $('poc-out').select();
+          document.execCommand('copy');
+          showToast('✔ Đã copy nội dung chữ!');
+        }
+      };
+
+      $('poc-btn-txt').onclick = () => {
+        const txt = $('poc-out').value;
+        if (!txt.trim()) { showToast('Chưa có chữ nào để lưu!'); return; }
+        const blob = new Blob([txt], { type: 'text/plain;charset=utf-8' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = `${sanitizeFolderName(curPdfName)}.txt`;
+        a.click();
+      };
+
+      $('poc-btn-nd30').onclick = () => {
+        const txt = $('poc-out').value.trim();
+        if (!txt) { showToast('Chưa có chữ nào để chuyển sang Mục 11!'); return; }
+        window._qlvbPendingNd30Text = txt;
+        window._qlvbPendingNd30Title = curPdfName;
+        openExtraTool('nd30_assistant');
+      };
+
+      if (preselectedDocId) {
+        setTimeout(() => $('poc-doc-sel').dispatchEvent(new Event('change')), 50);
+      }
     }
 
     openModal('extra-tool-modal');

@@ -15,6 +15,8 @@
   - `SafeStorage` wrapper + in-memory fallback + Watchdog chống kẹt màn che.
 
 ## 2. Nhật ký câu lệnh & Quyết định của người dùng
+- **Bản v1.6.3 — Thêm Mục 12: Xem, Quét chữ & Copy chuẩn từ PDF (03/12/2026)**:
+  - Thêm Công cụ #12 (`pdf_ocr_copy`) trong `quan-ly-van-ban.html`: xem từng trang PDF (phóng to/thu nhỏ, lật trang, nhận diện trang có chữ sẵn hay ảnh scan), trích xuất chữ chuẩn theo tọa độ `Y/X` (giữ đúng dấu tiếng Việt, dòng, đoạn, cột bảng), hỗ trợ OCR Tiếng Việt (`tesseract.js` `vie`) cho PDF scan/lỗi font, nối dòng liền câu, copy nhanh, lưu `.txt` và nút chuyển thẳng sang Mục 11 để dựng thành file Word chuẩn NĐ 30.
 - **Bản v1.6.2 — Sửa tách dòng trong ô bảng Word & chống hút nhầm mục `I.` (03/12/2026)**:
   - Thêm `getCellLines(td)` trong `parseImportedDocHtmlOrText` (`quan-ly-van-ban.html`) để tách chính xác từng `<p>`/`<br>` trong ô bảng Word, hết hẳn lỗi dính chữ `TỈNH QUẢNG TRỊĐỒN BIÊN PHÒNG` và `KT. ĐỒN TRƯỞNGPHÓ ĐỒN TRƯỞNG`, đồng thời không nhận nhầm dòng `I. ĐẶC ĐIỂM TÌNH HÌNH` làm cơ quan chủ quản.
 - **Bản v1.6.1 — Khắc phục lỗi nạp .docx, bảng biểu, chữ ký & chấm điểm Công cụ #11 (03/12/2026)**:
